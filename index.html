@@ -55,6 +55,8 @@ main{flex:1;display:flex;padding:clamp(8px,3vw,28px);min-height:0}
 #win{flex:1;display:flex;flex-direction:column;max-width:780px;margin:0 auto;width:100%;min-height:0}
 .page{flex:1;display:flex;padding:clamp(18px,4vw,40px) var(--mx,clamp(18px,5vw,52px)) 14px;min-height:0;width:100%;margin:0 auto}
 #view{flex:1;overflow:hidden;position:relative;touch-action:pan-y;user-select:text;-webkit-user-select:text}
+#view.flash{filter:invert(1)}
+.turnov{position:absolute;inset:0;overflow:hidden;background:var(--bg);pointer-events:none;z-index:2}
 #flow{--fs:18px;--lh:1.6;font:var(--fs)/var(--lh) var(--rf,'Literata'),Georgia,serif;column-fill:auto;hyphens:auto;overflow-wrap:break-word;text-align:justify;transition:transform .18s steps(3)}
 #flow.pixel{font-size:calc(var(--fs) * 1.3);line-height:calc(var(--lh) * .85);text-align:left}
 #flow h1,#flow h2,#flow h3,#flow h4{font-family:var(--ui);font-weight:600;line-height:1.15;text-align:left;margin:0 0 .8em;break-after:avoid}
@@ -115,6 +117,10 @@ body.focus.peek .stat{opacity:1}
 .acts button,.acts a{flex:1 1 auto}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:2px dotted color-mix(in srgb,var(--ink) 35%,transparent)}
 .row:last-child{border:0}
+.row.col{flex-direction:column;align-items:stretch}
+.seg.grid{display:grid;grid-template-columns:repeat(3,1fr)}
+.seg.g4{grid-template-columns:repeat(4,1fr)}
+.seg.grid button{border-left:2px solid var(--ink);border-top:2px solid var(--ink);margin:-2px 0 0 -2px}
 .seg{display:flex;border:2px solid var(--ink);border-radius:6px;overflow:hidden;flex:none}
 .seg button{min-height:38px;padding:0 10px;border-left:2px solid var(--ink)}
 .seg button:first-child{border:0}
@@ -213,7 +219,8 @@ a.btn{display:grid;place-items:center;color:inherit;text-decoration:none;padding
     <div class="row"><span>Typeface</span><div class="seg" data-k="face"><button data-v="0">Serif</button><button data-v="1">Mono</button><button data-v="2">Pixel</button></div></div>
     <div class="row"><span>Spacing</span><div class="seg" data-k="lh"><button data-v="0">Tight</button><button data-v="1">Normal</button><button data-v="2">Loose</button></div></div>
     <div class="row" id="volrow" hidden><span>Volume keys turn pages</span><div class="seg" data-k="vol"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
-    <div class="row"><span>Position</span><div class="seg" data-k="pos"><button data-v="cpage">Page</button><button data-v="cpct">Ch %</button><button data-v="bpct">Book %</button><button data-v="cleft">Left</button></div></div>
+    <div class="row col"><span>Page turn</span><div class="seg grid" data-k="fx"><button data-v="instant">Instant</button><button data-v="slide">Slide</button><button data-v="dissolve">Dissolve</button><button data-v="wipe">Wipe</button><button data-v="flash">E-ink flash</button><button data-v="curl">Curl</button></div></div>
+    <div class="row col"><span>Position</span><div class="seg grid g4" data-k="pos"><button data-v="cpage">Page</button><button data-v="cpct">Ch %</button><button data-v="bpct">Book %</button><button data-v="cleft">Left</button></div></div>
     <div class="row"><span>Margins</span><div class="seg" data-k="mx"><button data-v="0">Narrow</button><button data-v="1">Normal</button><button data-v="2">Wide</button></div></div>
   </div>
 </div>
@@ -262,7 +269,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const store={get(k,d){try{const v=localStorage.getItem('rer:'+k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem('rer:'+k,JSON.stringify(v))}catch{}}};
 const FACES=[["'Literata'",''],["'IBM Plex Mono'",''],["'VT323'",'pixel']];
 const LH=[1.4,1.6,1.85],MX=['12px','clamp(18px,5vw,52px)','clamp(30px,11vw,120px)'];
-let prefs=Object.assign({vol:1,pos:'cpage',fs:18,face:0,theme:'auto',warm:0,dim:0,lh:1,mx:1},store.get('prefs',{}));
+let prefs=Object.assign({fx:'slide',vol:1,pos:'cpage',fs:18,face:0,theme:'auto',warm:0,dim:0,lh:1,mx:1},store.get('prefs',{}));
 let book=null,c=0,page=0,pages=1,W=0,H=0,marker=document.createElement('span');
 let notes=[],cap={db:null,uid:null,sample:null};
 
@@ -392,6 +399,7 @@ const chapLabel=i=>{const t=[...book.toc].reverse().find(e=>e.i<=i);return t?t.l
 function show(instant){
   if(instant){flow.style.transition='none';requestAnimationFrame(()=>flow.style.transition='')}
   flow.style.transform=`translateX(${-page*(W+G)}px)`;
+  if(instant)void flow.offsetWidth;
   const bp=bookFrac(),cp=(page+1)/pages;
   $('pg').textContent=prefs.pos==='bpct'?'Book '+Math.floor(bp*100)+'%':prefs.pos==='cpct'?'Chapter '+Math.floor(cp*100)+'%':prefs.pos==='cleft'?(pages-page-1===0?'Last page':(pages-page-1)+' left'):(page+1)+' / '+pages;
   $('chap').textContent=chapLabel(c);
@@ -417,8 +425,41 @@ async function load(i,at=0){
   show(true);
   flow.querySelectorAll('img').forEach(im=>{if(!im.complete)im.addEventListener('load',()=>relayout(),{once:true})});
 }
-function next(){act();bump(0,1);if(page<pages-1){page++;show()}else if(c<book.spine.length-1)load(c+1,0)}
-function prev(){act();if(page>0){page--;show()}else if(c>0)load(c-1,'end')}
+function next(){act();bump(0,1);if(page<pages-1)turn(1,i=>{page++;show(i)});else if(c<book.spine.length-1)turn(1,()=>load(c+1,0))}
+function prev(){act();if(page>0)turn(-1,i=>{page--;show(i)});else if(c>0)turn(-1,()=>load(c-1,'end'))}
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+let turning=[];
+async function turn(dir,fn){
+  turning.forEach(a=>a.finish&&a.finish());turning=[];
+  view.querySelectorAll('.turnov').forEach(o=>o.remove());
+  const fx=RM.matches?'instant':prefs.fx;
+  if(fx==='slide')return fn(false);
+  if(fx==='instant')return fn(true);
+  if(fx==='flash'){view.classList.add('flash');await fn(true);setTimeout(()=>view.classList.remove('flash'),110);return}
+  const ov=document.createElement('div');ov.className='turnov';
+  const cl=flow.cloneNode(true);cl.style.transition='none';ov.append(cl);view.append(ov);
+  await fn(true);
+  let a;
+  if(fx==='wipe')a=ov.animate([{clipPath:'inset(0 0 0 0)'},{clipPath:dir>0?'inset(0 100% 0 0)':'inset(0 0 0 100%)'}],{duration:300,easing:'steps(8,end)',fill:'forwards'});
+  else if(fx==='curl'){ov.style.transformOrigin=dir>0?'left center':'right center';a=ov.animate([{transform:'perspective(1600px) rotateY(0deg)',filter:'brightness(1)'},{transform:`perspective(1600px) rotateY(${dir>0?-95:95}deg)`,filter:'brightness(.55)'}],{duration:450,easing:'cubic-bezier(.45,.05,.55,.95)',fill:'forwards'})}
+  else if(fx==='dissolve'){await dissolve(ov);ov.remove();return}
+  if(a){turning.push(a);try{await a.finished}catch{}}
+  ov.remove();
+}
+async function dissolve(ov){
+  const B=6,cw=Math.ceil(W/B),ch=Math.ceil(H/B),n=cw*ch,cv=document.createElement('canvas');
+  cv.width=W;cv.height=H;const x=cv.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,W,H);
+  const ord=new Uint32Array(n);for(let i=0;i<n;i++)ord[i]=i;
+  for(let i=n-1;i>0;i--){const j=Math.random()*(i+1)|0,t=ord[i];ord[i]=ord[j];ord[j]=t}
+  const F=8;
+  const set=()=>{const u=`url(${cv.toDataURL()})`;ov.style.maskImage=ov.style.webkitMaskImage=u};
+  ov.style.maskSize=ov.style.webkitMaskSize='100% 100%';
+  for(let f=0;f<F;f++){
+    for(let k=Math.floor(f*n/F);k<Math.floor((f+1)*n/F);k++){const i=ord[k];x.clearRect((i%cw)*B,((i/cw)|0)*B,B,B)}
+    set();await new Promise(r=>setTimeout(r,34));
+    if(!ov.isConnected)return;
+  }
+}
 
 async function start(b){
   book=b;notes=[];$('ttl').textContent=b.title;document.title=b.title+' · Reader';
@@ -623,7 +664,7 @@ function syncView(){
 }
 $('viewd').addEventListener('click',e=>{
   const b=e.target.closest('.seg[data-k] button');if(!b)return;
-  const k=b.parentNode.dataset.k;prefs[k]=k==='theme'||k==='pos'?b.dataset.v:+b.dataset.v;
+  const k=b.parentNode.dataset.k;prefs[k]=k==='theme'||k==='pos'||k==='fx'?b.dataset.v:+b.dataset.v;
   applyPrefs(k!=='theme');syncView();
   if(k==='face')document.fonts.ready.then(()=>relayout());
 });
