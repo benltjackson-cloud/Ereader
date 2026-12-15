@@ -660,7 +660,7 @@ async function openFromLib(id){
     const m=await tx('books','readonly',s=>s.get(id));
     let buf=await tx('files','readonly',s=>s.get(id));
     if(m&&!buf&&m.src==='dir'){
-      try{buf=await fromDir(m.path)}catch(e){toast(e.message||'That book is no longer in your books folder.',5000);return false}
+      try{buf=await fromDir(m.path,m.url)}catch(e){toast(e.message||'That book is no longer in your books folder.',5000);return false}
       const old=store.get('cached',null);
       try{if(old&&old!==id)await tx('files','readwrite',s=>s.delete(old));await tx('files','readwrite',s=>s.put(buf,id));store.set('cached',id)}catch{}
     }
@@ -684,11 +684,14 @@ async function renderLib(){
 $('libadd').onclick=()=>$('file').click();
 
 /* ---------- books folder ---------- */
-const getDir=()=>tx('b','readonly',s=>s.get('dir')).catch(()=>null);
+const AB=window.AndroidBridge;
+const getDir=async()=>{if(AB){const n=AB.folderName();return n?{name:n,android:true}:null}return tx('b','readonly',s=>s.get('dir')).catch(()=>null)};
 async function perm(h,ask){
+  if(h.android)return AB.hasAccess();
   try{if(await h.queryPermission({mode:'read'})==='granted')return true;return ask?(await h.requestPermission({mode:'read'}))==='granted':false}catch{return false}
 }
-async function fromDir(path){
+async function fromDir(path,url){
+  if(AB){if(!url)throw new Error('Add this book again from your books folder.');const r=await fetch(url);if(!r.ok)throw new Error('That book is no longer in your books folder.');return r.arrayBuffer()}
   const h=await getDir();
   if(!h)throw new Error('Your books folder isn’t set any more. Choose it again in Library.');
   if(!await perm(h,true))throw new Error('Allow access to your books folder to open this book.');
@@ -696,6 +699,7 @@ async function fromDir(path){
   return (await (await d.getFileHandle(path[path.length-1])).getFile()).arrayBuffer();
 }
 async function scan(d,path=[],out=[],depth=0){
+  if(d.android)return JSON.parse(AB.listBooks());
   for await(const [n,e] of d.entries()){
     if(e.kind==='file'&&/\.epub$/i.test(n))out.push({h:e,path:[...path,n]});
     else if(e.kind==='directory'&&depth<5&&!n.startsWith('.'))await scan(e,[...path,n],out,depth+1);
@@ -713,13 +717,13 @@ async function syncDir(ask){
     let added=0,i=0;
     for(const f of found){
       i++;
-      const file=await f.h.getFile(),id=file.name+':'+file.size;seen.add(id);
+      const file=f.h?await f.h.getFile():null,fname=file?file.name:f.name,id=fname+':'+(file?file.size:f.size);seen.add(id);
       const m=have.get(id);
-      if(m){if(m.src==='dir'&&m.path.join('/')!==f.path.join('/')){m.path=f.path;await tx('books','readwrite',s=>s.put(m,id))}continue}
+      if(m){if(m.src==='dir'&&(m.path.join('/')!==f.path.join('/')||m.url!==f.url)){m.path=f.path;m.url=f.url;await tx('books','readwrite',s=>s.put(m,id))}continue}
       showDirLine(h,true,`Adding ${i} of ${found.length}…`);
       try{
-        const b=await openEpub(await file.arrayBuffer(),file.name);
-        const meta={id,name:file.name,title:b.title,author:b.author,added:Date.now(),opened:0,cover:await b.cover(),src:'dir',path:f.path};
+        const b=await openEpub(file?await file.arrayBuffer():await (await fetch(f.url)).arrayBuffer(),fname);
+        const meta={id,name:fname,url:f.url,title:b.title,author:b.author,added:Date.now(),opened:0,cover:await b.cover(),src:'dir',path:f.path};
         await tx('books','readwrite',s=>s.put(meta,id));
         added++;
       }catch{}
@@ -738,7 +742,9 @@ function showDirLine(h,ok,busy){
 let lastSync=0;
 async function autoSync(){if(Date.now()-lastSync<30000)return;lastSync=Date.now();const h=await getDir();if(h){showDirLine(h,await perm(h,false));syncDir(false)}}
 $('dirline').onclick=e=>{if(e.target.id==='rescan'||e.target.id==='grant'){lastSync=Date.now();syncDir(true)}};
+window.onAndroidFolder=()=>{lastSync=Date.now();syncDir(true)};
 $('libdir').onclick=async()=>{
+  if(AB){AB.pickFolder();return}
   if(!window.showDirectoryPicker){$('dirin').click();return}
   try{
     const h=await showDirectoryPicker({id:'books',mode:'read'});
@@ -867,7 +873,10 @@ applyPrefs(false);
   await start(sampleBook);
 })();
 getDir().then(h=>{if(h)perm(h,false).then(ok=>{showDirLine(h,ok);if(ok)syncDir(false)})});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(!AB&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+window.androidBack=()=>{if(anyOpen()){closeDlg();return true}if(document.body.classList.contains('focus')){setFocus(false);return true}return false};
+window.androidOpen=async(url,name)=>{try{const r=await fetch(url);openFiles([new File([await r.arrayBuffer()],name)])}catch{toast('That file could not be opened.')}};
+if(window.pendingOpen)androidOpen(...window.pendingOpen);
 }
 </script>
 </body>
