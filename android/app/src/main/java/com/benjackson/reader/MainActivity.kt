@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.view.KeyEvent
+import android.view.WindowManager
 import android.webkit.*
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -23,6 +25,7 @@ class MainActivity : ComponentActivity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private val prefs by lazy { getSharedPreferences("reader", MODE_PRIVATE) }
     private val host = "appassets.androidplatform.net"
+    @Volatile private var volumeKeys = false
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         fileCallback?.onReceiveValue(uris.toTypedArray()); fileCallback = null
@@ -116,7 +119,23 @@ class MainActivity : ComponentActivity() {
         c.hide(WindowInsetsCompat.Type.systemBars())
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val k = event.keyCode
+        if (volumeKeys && (k == KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_VOLUME_UP)) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val dir = if (k == KeyEvent.KEYCODE_VOLUME_DOWN) "next" else "prev"
+                web.evaluateJavascript("window.androidKey&&androidKey('$dir')", null)
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     inner class Bridge {
+        @JavascriptInterface fun setVolumeKeys(on: Boolean) { volumeKeys = on }
+        @JavascriptInterface fun keepAwake(on: Boolean) {
+            runOnUiThread { if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        }
         @JavascriptInterface fun pickFolder() { runOnUiThread { pickTree.launch(null) } }
         @JavascriptInterface fun folderName(): String {
             val t = prefs.getString("tree", null) ?: return ""

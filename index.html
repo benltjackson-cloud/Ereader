@@ -44,6 +44,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
   <button data-dlg="toc">Contents</button>
   <button data-dlg="notes">Notes</button>
   <button data-dlg="viewd">View</button>
+  <button id="lock" hidden>Lock</button>
   <button id="full">Full<span class="lg"> screen</span></button>
   <span class="clk" id="clk"></span>
   <input type="file" id="file" accept=".epub,application/epub+zip" multiple hidden>
@@ -211,6 +212,7 @@ a.btn{display:grid;place-items:center;color:inherit;text-decoration:none;padding
     <div class="row"><span>Text size</span><div class="seg"><button id="smaller" aria-label="Smaller text">A−</button><b id="fsz">18</b><button id="bigger" aria-label="Larger text">A+</button></div></div>
     <div class="row"><span>Typeface</span><div class="seg" data-k="face"><button data-v="0">Serif</button><button data-v="1">Mono</button><button data-v="2">Pixel</button></div></div>
     <div class="row"><span>Spacing</span><div class="seg" data-k="lh"><button data-v="0">Tight</button><button data-v="1">Normal</button><button data-v="2">Loose</button></div></div>
+    <div class="row" id="volrow" hidden><span>Volume keys turn pages</span><div class="seg" data-k="vol"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
     <div class="row"><span>Position</span><div class="seg" data-k="pos"><button data-v="cpage">Page</button><button data-v="cpct">Ch %</button><button data-v="bpct">Book %</button><button data-v="cleft">Left</button></div></div>
     <div class="row"><span>Margins</span><div class="seg" data-k="mx"><button data-v="0">Narrow</button><button data-v="1">Normal</button><button data-v="2">Wide</button></div></div>
   </div>
@@ -239,6 +241,17 @@ a.btn{display:grid;place-items:center;color:inherit;text-decoration:none;padding
 </div>
 <div id="msg" class="win note" hidden role="status"></div>
 <div id="drop"><div class="win">Drop the .epub here</div></div>
+<style>
+#lockov{position:fixed;inset:0;z-index:25;touch-action:none;display:none}
+body.locked #lockov{display:block}
+#lockhint{pointer-events:none;position:fixed;z-index:26;left:50%;top:50%;transform:translate(-50%,-50%);padding:16px 20px;text-align:center;max-width:300px;display:none}
+#lockhint.on{display:block}
+#lockring{display:block;height:6px;border:2px solid var(--ink);margin-top:12px;position:relative}
+#lockring i{position:absolute;inset:0 auto 0 0;width:0;background:var(--acc)}
+#lockhint.hold #lockring i{width:100%;transition:width 1.5s linear}
+</style>
+<div id="lockov" aria-hidden="true"></div>
+<div id="lockhint" class="win" role="status">Touch is locked. Use the volume keys to turn pages.<br>Press and hold anywhere to unlock.<span id="lockring"><i></i></span></div>
 <div id="warm"></div><div id="dim"></div>
 
 <script>
@@ -249,7 +262,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const store={get(k,d){try{const v=localStorage.getItem('rer:'+k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem('rer:'+k,JSON.stringify(v))}catch{}}};
 const FACES=[["'Literata'",''],["'IBM Plex Mono'",''],["'VT323'",'pixel']];
 const LH=[1.4,1.6,1.85],MX=['12px','clamp(18px,5vw,52px)','clamp(30px,11vw,120px)'];
-let prefs=Object.assign({pos:'cpage',fs:18,face:0,theme:'auto',warm:0,dim:0,lh:1,mx:1},store.get('prefs',{}));
+let prefs=Object.assign({vol:1,pos:'cpage',fs:18,face:0,theme:'auto',warm:0,dim:0,lh:1,mx:1},store.get('prefs',{}));
 let book=null,c=0,page=0,pages=1,W=0,H=0,marker=document.createElement('span');
 let notes=[],cap={db:null,uid:null,sample:null};
 
@@ -601,6 +614,7 @@ function applyPrefs(re=true){
   const f=FACES[prefs.face];flow.style.setProperty('--rf',f[0]);flow.className=f[1];
   document.querySelector('.page').style.setProperty('--mx',MX[prefs.mx]);
   store.set('prefs',prefs);
+  syncVol();
   if(re&&book)requestAnimationFrame(()=>relayout());
 }
 function syncView(){
@@ -885,7 +899,23 @@ applyPrefs(false);
 })();
 getDir().then(h=>{if(h)perm(h,false).then(ok=>{showDirLine(h,ok);if(ok)syncDir(false)})});
 if(!AB&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-window.androidBack=()=>{if(anyOpen()){closeDlg();return true}if(document.body.classList.contains('focus')){setFocus(false);return true}return false};
+function syncVol(){if(window.AndroidBridge)try{AndroidBridge.setVolumeKeys(!!prefs.vol||document.body.classList.contains('locked'))}catch{}}
+window.androidKey=d=>{if(!book||(!document.body.classList.contains('locked')&&anyOpen()))return;d==='next'?next():prev()};
+if(AB){$('lock').hidden=false;$('volrow').hidden=false}
+let holdT,hintT;
+function setLock(on){
+  document.body.classList.toggle('locked',on);hideSel();
+  if(on){closeDlg();getSelection().removeAllRanges()}
+  syncVol();try{AB&&AB.keepAwake(on)}catch{}
+  showHint(on);
+}
+function showHint(on){const h=$('lockhint');clearTimeout(hintT);h.classList.toggle('on',on);if(on)hintT=setTimeout(()=>h.classList.remove('on'),2500)}
+$('lock').onclick=()=>setLock(true);
+const ov=$('lockov');
+ov.addEventListener('pointerdown',e=>{e.preventDefault();clearTimeout(hintT);const h=$('lockhint');h.classList.add('on');h.classList.remove('hold');void h.offsetWidth;h.classList.add('hold');holdT=setTimeout(()=>{h.classList.remove('hold','on');setLock(false);toast('Touch unlocked.',1500)},1500)});
+const endHold=()=>{clearTimeout(holdT);$('lockhint').classList.remove('hold');hintT=setTimeout(()=>$('lockhint').classList.remove('on'),1500)};
+ov.addEventListener('pointerup',endHold);ov.addEventListener('pointercancel',endHold);ov.addEventListener('contextmenu',e=>e.preventDefault());
+window.androidBack=()=>{if(document.body.classList.contains('locked'))return true;if(anyOpen()){closeDlg();return true}if(document.body.classList.contains('focus')){setFocus(false);return true}return false};
 window.androidOpen=async(url,name)=>{try{const r=await fetch(url);openFiles([new File([await r.arrayBuffer()],name)])}catch{toast('That file could not be opened.')}};
 if(window.pendingOpen)androidOpen(...window.pendingOpen);
 }
