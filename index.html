@@ -144,6 +144,26 @@ a.btn{display:grid;place-items:center;color:inherit;text-decoration:none;padding
 .dlg.big{width:min(940px,calc(100vw - 16px));height:calc(100dvh - 68px);max-height:none;top:52px}
 .libtop{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px 0}
 .libtop .btn{padding:0 14px}
+.pane{display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto}
+.pane[hidden]{display:none}
+#dirline{margin:10px 16px 0;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#dirline[hidden]{display:none}
+#dirline button{min-height:34px;padding:0 10px;border:2px solid var(--ink);border-radius:6px}
+#stats{padding:16px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:22px}
+.fig{border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);padding:10px 12px}
+.fig b{display:block;font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums}
+.fig small{font-size:13px;opacity:.8}
+.fig.hi{background:var(--ink);color:var(--bg)}
+#stats h3{font-size:17px;margin:0 0 10px}
+.chart{display:flex;align-items:flex-end;gap:4px;height:150px;border-bottom:2px solid var(--ink);margin-bottom:4px}
+.chart span{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.chart i{display:block;background:repeating-conic-gradient(var(--ink) 0 25%,transparent 0 50%) 0 0/2px 2px;border:2px solid var(--ink);border-bottom:0;min-height:0}
+.chart span.today i{background:var(--acc);border-color:var(--acc)}
+.days{display:flex;gap:4px;font-size:13px;margin-bottom:24px}.days span{flex:1;text-align:center}
+.blist{list-style:none;margin:0;padding:0}
+.blist li{padding:10px 0;border-top:2px dotted color-mix(in srgb,var(--ink) 35%,transparent)}
+.blist b{display:block;font-size:15px}.blist small{font-size:13px;opacity:.85}
 #libn{margin-left:auto;font-size:14px}
 #libg{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:20px 16px;padding:16px 16px 24px;overflow:auto;align-content:start;flex:1}
 #libg li{position:relative}
@@ -162,8 +182,14 @@ a.btn{display:grid;place-items:center;color:inherit;text-decoration:none;padding
 </style>
 <div id="lib" class="win dlg big" hidden role="dialog" aria-label="Library">
   <div class="bar"><button class="box x" aria-label="Close"></button><span class="t">Library</span><span class="box" aria-hidden="true"></span></div>
-  <div class="libtop"><button class="btn" id="libadd">Add books…</button><div class="seg" id="libsort"><button data-v="recent">Recent</button><button data-v="title">Title</button></div><span id="libn"></span></div>
-  <ul id="libg"></ul>
+  <div class="libtop"><div class="seg" id="libtab"><button data-v="shelf">Shelf</button><button data-v="stats">Stats</button></div><span id="libn"></span></div>
+  <div id="shelf" class="pane">
+    <div class="libtop"><button class="btn" id="libdir">Books folder…</button><button class="btn" id="libadd">Add files…</button><div class="seg" id="libsort"><button data-v="recent">Recent</button><button data-v="title">Title</button></div></div>
+    <p id="dirline" hidden></p>
+    <ul id="libg"></ul>
+  </div>
+  <div id="stats" class="pane" hidden></div>
+  <input type="file" id="dirin" webkitdirectory multiple hidden>
 </div>
 
 <div id="toc" class="win dlg" hidden role="dialog" aria-label="Contents">
@@ -370,8 +396,8 @@ async function load(i,at=0){
   show(true);
   flow.querySelectorAll('img').forEach(im=>{if(!im.complete)im.addEventListener('load',()=>relayout(),{once:true})});
 }
-function next(){if(page<pages-1){page++;show()}else if(c<book.spine.length-1)load(c+1,0)}
-function prev(){if(page>0){page--;show()}else if(c>0)load(c-1,'end')}
+function next(){act();bump(0,1);if(page<pages-1){page++;show()}else if(c<book.spine.length-1)load(c+1,0)}
+function prev(){act();if(page>0){page--;show()}else if(c>0)load(c-1,'end')}
 
 async function start(b){
   book=b;notes=[];$('ttl').textContent=b.title;document.title=b.title+' · Reader';
@@ -474,7 +500,7 @@ function openDlg(id){
     $('tocl').querySelector('.on')?.scrollIntoView({block:'center'});
   }
   if(id==='notes')renderNotes();
-  if(id==='lib')renderLib();
+  if(id==='lib'){renderLib();if(libTab==='stats')renderStats();else autoSync()}
   if(id==='viewd')syncView();
 }
 function closeDlg(){DLG.forEach(d=>$(d).hidden=true);document.querySelectorAll('[data-dlg]').forEach(b=>b.setAttribute('aria-expanded','false'))}
@@ -631,7 +657,13 @@ async function openFiles(files){
 }
 async function openFromLib(id){
   try{
-    const [m,buf]=await Promise.all([tx('books','readonly',s=>s.get(id)),tx('files','readonly',s=>s.get(id))]);
+    const m=await tx('books','readonly',s=>s.get(id));
+    let buf=await tx('files','readonly',s=>s.get(id));
+    if(m&&!buf&&m.src==='dir'){
+      try{buf=await fromDir(m.path)}catch(e){toast(e.message||'That book is no longer in your books folder.',5000);return false}
+      const old=store.get('cached',null);
+      try{if(old&&old!==id)await tx('files','readwrite',s=>s.delete(old));await tx('files','readwrite',s=>s.put(buf,id));store.set('cached',id)}catch{}
+    }
     if(!m||!buf){toast('That book’s file is missing. Add it again.');return false}
     closeDlg();await start(await openEpub(buf,m.name));touch(id);return true;
   }catch(e){toast('That book could not be opened.');return false}
@@ -650,6 +682,125 @@ async function renderLib(){
   }).join(''):'<li class="empty">Your shelf is empty. Tap <b>Add books…</b> to choose EPUB files, or drop them on the screen. Books are kept on this device, so they open even offline.</li>';
 }
 $('libadd').onclick=()=>$('file').click();
+
+/* ---------- books folder ---------- */
+const getDir=()=>tx('b','readonly',s=>s.get('dir')).catch(()=>null);
+async function perm(h,ask){
+  try{if(await h.queryPermission({mode:'read'})==='granted')return true;return ask?(await h.requestPermission({mode:'read'}))==='granted':false}catch{return false}
+}
+async function fromDir(path){
+  const h=await getDir();
+  if(!h)throw new Error('Your books folder isn’t set any more. Choose it again in Library.');
+  if(!await perm(h,true))throw new Error('Allow access to your books folder to open this book.');
+  let d=h;for(const n of path.slice(0,-1))d=await d.getDirectoryHandle(n);
+  return (await (await d.getFileHandle(path[path.length-1])).getFile()).arrayBuffer();
+}
+async function scan(d,path=[],out=[],depth=0){
+  for await(const [n,e] of d.entries()){
+    if(e.kind==='file'&&/\.epub$/i.test(n))out.push({h:e,path:[...path,n]});
+    else if(e.kind==='directory'&&depth<5&&!n.startsWith('.'))await scan(e,[...path,n],out,depth+1);
+  }
+  return out;
+}
+let syncing=false;
+async function syncDir(ask){
+  if(syncing)return;
+  const h=await getDir();if(!h)return;
+  if(!await perm(h,ask)){showDirLine(h,false);return}
+  syncing=true;showDirLine(h,true,'Scanning…');
+  try{
+    const found=await scan(h),all=await tx('books','readonly',s=>s.getAll()),have=new Map(all.map(m=>[m.id,m])),seen=new Set();
+    let added=0,i=0;
+    for(const f of found){
+      i++;
+      const file=await f.h.getFile(),id=file.name+':'+file.size;seen.add(id);
+      const m=have.get(id);
+      if(m){if(m.src==='dir'&&m.path.join('/')!==f.path.join('/')){m.path=f.path;await tx('books','readwrite',s=>s.put(m,id))}continue}
+      showDirLine(h,true,`Adding ${i} of ${found.length}…`);
+      try{
+        const b=await openEpub(await file.arrayBuffer(),file.name);
+        const meta={id,name:file.name,title:b.title,author:b.author,added:Date.now(),opened:0,cover:await b.cover(),src:'dir',path:f.path};
+        await tx('books','readwrite',s=>s.put(meta,id));
+        added++;
+      }catch{}
+    }
+    let gone=0;
+    for(const m of all)if(m.src==='dir'&&!seen.has(m.id)){await tx('books','readwrite',s=>s.delete(m.id));gone++}
+    if(added||gone)toast((added?added+(added===1?' new book':' new books'):'')+(added&&gone?', ':'')+(gone?gone+' no longer in the folder':'')+'.',4000);
+  }catch(e){toast('Could not read your books folder.',4000)}
+  syncing=false;showDirLine(h,true);
+  if(!$('lib').hidden)renderLib();
+}
+function showDirLine(h,ok,busy){
+  const l=$('dirline');l.hidden=false;
+  l.innerHTML=`<span>Folder: <b>${esc(h.name)}</b>${busy?' · '+esc(busy):''}</span>`+(busy?'':ok?'<button id="rescan">Rescan</button>':'<button id="grant">Allow access</button>');
+}
+let lastSync=0;
+async function autoSync(){if(Date.now()-lastSync<30000)return;lastSync=Date.now();const h=await getDir();if(h){showDirLine(h,await perm(h,false));syncDir(false)}}
+$('dirline').onclick=e=>{if(e.target.id==='rescan'||e.target.id==='grant'){lastSync=Date.now();syncDir(true)}};
+$('libdir').onclick=async()=>{
+  if(!window.showDirectoryPicker){$('dirin').click();return}
+  try{
+    const h=await showDirectoryPicker({id:'books',mode:'read'});
+    await tx('b','readwrite',s=>s.put(h,'dir'));
+    lastSync=Date.now();await syncDir(true);
+  }catch(e){if(e&&e.name!=='AbortError')toast('That folder could not be opened.')}
+};
+$('dirin').onchange=e=>{openFiles([...e.target.files].filter(f=>/\.epub$/i.test(f.name)));e.target.value=''};
+
+/* ---------- reading stats ---------- */
+const dk=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const ST=Object.assign({days:{},books:{}},store.get('stats',{}));
+let lastAct=Date.now(),stT;
+function act(){lastAct=Date.now()}
+const saveST=(now)=>{clearTimeout(stT);if(now)store.set('stats',ST);else stT=setTimeout(()=>store.set('stats',ST),2000)};
+function bump(sec,pg){
+  if(!book||book.id==='sample')return;
+  const k=dk(new Date()),d=ST.days[k]||(ST.days[k]={s:0,p:0});d.s+=sec;d.p+=pg;
+  const b=ST.books[book.id]||(ST.books[book.id]={s:0,p:0,first:Date.now()});
+  b.t=book.title;b.a=book.author||'';b.s+=sec;b.p+=pg;b.last=Date.now();
+  if(store.get('prog:'+book.id,0)>=.99&&!b.done)b.done=Date.now();
+  saveST();
+}
+setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastAct<180000&&$('lib').hidden)bump(15,0)},15000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveST(true);else act()});
+const fmt=s=>{s=Math.round(s/60);const h=Math.floor(s/60),m=s%60;return h?h+'h '+(m?m+'m':''):m+'m'};
+function renderStats(){
+  const now=new Date(),days=ST.days;
+  let week=0,bars=[];
+  for(let i=13;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i),v=(days[dk(d)]||{}).s||0;if(i<7)week+=v;bars.push([d,v,i===0])}
+  const max=Math.max(1800,...bars.map(b=>b[1]));
+  let streak=0;const d=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  if(!((days[dk(d)]||{}).s>=60))d.setDate(d.getDate()-1);
+  while((days[dk(d)]||{}).s>=60){streak++;d.setDate(d.getDate()-1)}
+  const vals=Object.values(days),tot=vals.reduce((a,x)=>a+x.s,0),pgs=vals.reduce((a,x)=>a+x.p,0);
+  const bl=Object.entries(ST.books).sort((a,b)=>(b[1].last||0)-(a[1].last||0));
+  const yr=now.getFullYear(),fin=bl.filter(([,b])=>b.done&&new Date(b.done).getFullYear()===yr).length;
+  const today=(days[dk(now)]||{}).s||0;
+  $('stats').innerHTML=`<div class="figs">
+    <div class="fig hi"><b>${fmt(today)}</b><small>Today</small></div>
+    <div class="fig"><b>${fmt(week)}</b><small>Last 7 days</small></div>
+    <div class="fig"><b>${streak}</b><small>Day streak</small></div>
+    <div class="fig"><b>${fin}</b><small>Finished in ${yr}</small></div>
+    <div class="fig"><b>${fmt(tot)}</b><small>Total reading</small></div>
+    <div class="fig"><b>${tot>600?Math.round(pgs/(tot/3600)):'–'}</b><small>Pages an hour</small></div>
+  </div>
+  <h3>Last 14 days</h3>
+  <div class="chart">${bars.map(([dd,v,t])=>`<span class="${t?'today':''}" title="${dd.toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'})}: ${fmt(v)}"><i style="height:${(v/max*100).toFixed(1)}%"></i></span>`).join('')}</div>
+  <div class="days">${bars.map(([dd])=>`<span>${dd.toLocaleDateString([],{weekday:'narrow'})}</span>`).join('')}</div>
+  <h3>Books</h3>
+  <ul class="blist">${bl.length?bl.map(([id,b])=>{const pr=store.get('prog:'+id,0),left=pr>.03&&pr<.99?b.s/pr*(1-pr):0;
+    return `<li><b>${esc(b.t||'Untitled')}</b><small>${fmt(b.s)} read · ${b.p} pages · ${b.done?'finished '+new Date(b.done).toLocaleDateString([],{day:'numeric',month:'short'}):Math.round(pr*100)+'%'}${left?' · about '+fmt(left)+' left':''}</small></li>`}).join(''):'<li>Read for a minute or two and your stats will start to appear here.</li>'}</ul>
+  <p style="font-size:13px;opacity:.75">Time counts while a book is open and you’ve turned a page in the last 3 minutes. Stats are kept on this phone.</p>`;
+}
+let libTab='shelf';
+$('libtab').onclick=e=>{const b=e.target.closest('button');if(!b)return;libTab=b.dataset.v;setTab()};
+function setTab(){
+  $('libtab').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===libTab));
+  $('shelf').hidden=libTab!=='shelf';$('stats').hidden=libTab!=='stats';
+  if(libTab==='stats')renderStats();
+}
+setTab();
 $('libsort').onclick=e=>{const b=e.target.closest('button');if(!b)return;libSort=b.dataset.v;store.set('libsort',libSort);renderLib()};
 $('libg').onclick=async e=>{
   const rm=e.target.closest('[data-rm]');
@@ -715,6 +866,7 @@ applyPrefs(false);
   }catch{}
   await start(sampleBook);
 })();
+getDir().then(h=>{if(h)perm(h,false).then(ok=>{showDirLine(h,ok);if(ok)syncDir(false)})});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
