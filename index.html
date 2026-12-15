@@ -40,13 +40,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 </style>
 <nav class="menu" aria-label="Reader menu">
   <b>Reader</b>
-  <button id="open">Open…</button>
+  <button data-dlg="lib">Library</button>
   <button data-dlg="toc">Contents</button>
   <button data-dlg="notes">Notes</button>
   <button data-dlg="viewd">View</button>
   <button id="full">Full<span class="lg"> screen</span></button>
   <span class="clk" id="clk"></span>
-  <input type="file" id="file" accept=".epub,application/epub+zip" hidden>
+  <input type="file" id="file" accept=".epub,application/epub+zip" multiple hidden>
 </nav>
 
 <style>
@@ -139,6 +139,32 @@ a.btn{display:grid;place-items:center;color:inherit;text-decoration:none;padding
 #warm{background:#ff8b2c;mix-blend-mode:multiply}
 #dim{background:#000}
 </style>
+
+<style>
+.dlg.big{width:min(940px,calc(100vw - 16px));height:calc(100dvh - 68px);max-height:none;top:52px}
+.libtop{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px 0}
+.libtop .btn{padding:0 14px}
+#libn{margin-left:auto;font-size:14px}
+#libg{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:20px 16px;padding:16px 16px 24px;overflow:auto;align-content:start;flex:1}
+#libg li{position:relative}
+#libg .empty{grid-column:1/-1;padding:24px 4px;line-height:1.5}
+#libg .card{display:flex;flex-direction:column;gap:4px;padding:0;text-align:left;width:100%;min-height:0}
+.cov{display:block;aspect-ratio:2/3;width:100%;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);overflow:hidden;background:var(--bg);margin-bottom:8px}
+.cov img{width:100%;height:100%;object-fit:cover;display:block}
+.gen{display:flex;flex-direction:column;justify-content:flex-end;height:100%;padding:10px;font:600 16px/1.15 var(--ui);background:repeating-linear-gradient(var(--bg) 0 3px,var(--ink) 3px 4px) 0 10px/100% 28px no-repeat,var(--bg);overflow-wrap:anywhere}
+.card b{font-size:15px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card small{font-size:13px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pb{display:block;height:8px;border:2px solid var(--ink);position:relative;margin-top:2px}
+.pb i{position:absolute;inset:0 auto 0 0;background:var(--acc)}
+.card.on .cov{outline:3px solid var(--acc);outline-offset:3px}
+#libg .rm{width:auto;display:grid;place-items:center;position:absolute;top:6px;right:6px;min-height:34px;min-width:34px;padding:0 6px;background:var(--bg);border:2px solid var(--ink);font-size:18px;line-height:1}
+#libg .rm.sure{background:var(--acc);color:#fff;font-size:14px}
+</style>
+<div id="lib" class="win dlg big" hidden role="dialog" aria-label="Library">
+  <div class="bar"><button class="box x" aria-label="Close"></button><span class="t">Library</span><span class="box" aria-hidden="true"></span></div>
+  <div class="libtop"><button class="btn" id="libadd">Add books…</button><div class="seg" id="libsort"><button data-v="recent">Recent</button><button data-v="title">Title</button></div><span id="libn"></span></div>
+  <ul id="libg"></ul>
+</div>
 
 <div id="toc" class="win dlg" hidden role="dialog" aria-label="Contents">
   <div class="bar"><button class="box x" aria-label="Close"></button><span class="t">Contents</span><span class="box" aria-hidden="true"></span></div>
@@ -259,8 +285,15 @@ async function openEpub(buf,name){
     const id=q(opf,'spine')[0]?.getAttribute('toc'),ncx=man[id]||Object.values(man).find(m=>m.type.includes('ncx'));
     if(ncx){const d=xml(await txt(ncx.href));for(const np of q(d,'navPoint')){let dep=0,p=np.parentNode;while(p&&p.localName==='navPoint'){dep++;p=p.parentNode}add(q(np,'text')[0]?.textContent,res(ncx.href,q(np,'content')[0]?.getAttribute('src')||''),dep)}}
   }
+  let cov=Object.values(man).find(m=>/\bcover-image\b/.test(m.props));
+  if(!cov){const cm=q(opf,'meta').find(m=>m.getAttribute('name')==='cover');if(cm)cov=man[cm.getAttribute('content')]}
+  if(!cov)cov=Object.entries(man).find(([id,m])=>/^image\//.test(m.type)&&/cover/i.test(id+m.href))?.[1];
+  if(cov&&!/^image\//.test(cov.type))cov=null;
   const imgs=new Map();
   return {
+    name,
+    author:(q(opf,'creator')[0]?.textContent||'').trim(),
+    cover:async()=>{if(!cov)return null;const d=await readZ(z,cov.href);return d?thumb(d,cov.type):null},
     id:name+':'+buf.byteLength,
     title:q(opf,'title')[0]?.textContent.trim()||name.replace(/\.epub$/i,''),
     lang:(q(opf,'language')[0]?.textContent||'').trim(),
@@ -275,7 +308,7 @@ async function openEpub(buf,name){
 
 /* ---------- sample book ---------- */
 const SAMPLE=[
-['The reader','<h1>The reader</h1><p class="sample">Sample book. Open your own EPUB to replace it.</p><p>This is a small, quiet place to read. It opens an EPUB file and lets you turn its pages, one at a time, in a window that looks like it belongs on a desk from long ago.</p><p>Choose <b>Open…</b> in the menu bar, or drop an .epub file anywhere on the screen. The book never leaves your device; it is unpacked and laid out right here in the page.</p><p>Tap the right side of the page, press the right arrow key, or swipe left to go forward. Tap the left side, press the left arrow, or swipe right to go back. When a chapter runs out, the next one begins.</p>'],
+['The reader','<h1>The reader</h1><p class="sample">Sample book. Open your own EPUB to replace it.</p><p>This is a small, quiet place to read. It opens an EPUB file and lets you turn its pages, one at a time, in a window that looks like it belongs on a desk from long ago.</p><p>Choose <b>Library</b> in the menu bar, then <b>Add books…</b>, or drop .epub files anywhere on the screen. Your books stay on this device, on a shelf with their covers and how far you have read.</p><p>Tap the right side of the page, press the right arrow key, or swipe left to go forward. Tap the left side, press the left arrow, or swipe right to go back. When a chapter runs out, the next one begins.</p>'],
 ['Full screen and light','<h2>Full screen and light</h2><p><b>Full screen</b> hides the menu and the window frame so only the words remain. Tap the middle of the page to bring the menu back for a moment, and press Escape or tap <b>Full screen</b> again to leave.</p><p><b>View</b> holds the rest: Day or Night (or Auto, which follows your device), a <b>warm light</b> slider that tints the screen amber for reading late, a <b>dim</b> slider, and the size, typeface, line spacing and margins of the text.</p>'],
 ['Words and notes','<h2>Words and notes</h2><p>Select any word or phrase and a small toolbar appears. <b>Define</b> opens the dictionary, which shows its meanings, in the book’s own language first when the book isn’t in English, with English definitions. Try it on a curious word like serendipity.</p><p><b>Highlight</b> marks the passage. <b>Note</b> marks it and lets you write beside it. Tap a highlight later to edit or remove it.</p><p>Everything you mark is kept on this device and gathered under <b>Notes</b> in the menu bar, where you can jump back to any passage or copy the lot. Happy reading.</p>']
 ];
@@ -318,6 +351,7 @@ function show(instant){
   $('chap').textContent=chapLabel(c);
   $('fill').style.width=((c+(page+1)/pages)/book.spine.length*100).toFixed(2)+'%';
   store.set('pos:'+book.id,{c,f:frac()});
+  store.set('prog:'+book.id,+((c+(page+1)/pages)/book.spine.length).toFixed(3));
 }
 async function load(i,at=0){
   if(i<0||i>=book.spine.length)return;
@@ -429,7 +463,7 @@ function renderNotes(){
 }
 
 /* ---------- dialogs ---------- */
-const DLG=['toc','notes','viewd','dict','ned'];
+const DLG=['lib','toc','notes','viewd','dict','ned'];
 function openDlg(id){
   DLG.forEach(d=>{if(d!==id)$(d).hidden=true});
   $(id).hidden=false;
@@ -440,6 +474,7 @@ function openDlg(id){
     $('tocl').querySelector('.on')?.scrollIntoView({block:'center'});
   }
   if(id==='notes')renderNotes();
+  if(id==='lib')renderLib();
   if(id==='viewd')syncView();
 }
 function closeDlg(){DLG.forEach(d=>$(d).hidden=true);document.querySelectorAll('[data-dlg]').forEach(b=>b.setAttribute('aria-expanded','false'))}
@@ -559,24 +594,76 @@ function setFocus(on){
 $('full').onclick=()=>setFocus(!document.body.classList.contains('focus'));
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('focus'))setFocus(false)});
 
-/* ---------- files ---------- */
-const idb=(mode,fn)=>new Promise((ok,no)=>{try{const r=indexedDB.open('retro-epub',1);r.onupgradeneeded=()=>r.result.createObjectStore('b');r.onerror=()=>no(r.error);r.onsuccess=()=>{const t=r.result.transaction('b',mode),qq=fn(t.objectStore('b'));t.oncomplete=()=>ok(qq&&qq.result);t.onerror=()=>no(t.error)}}catch(e){no(e)}});
+/* ---------- library ---------- */
+let dbp=null;
+const idbOpen=()=>dbp||(dbp=new Promise((ok,no)=>{try{const r=indexedDB.open('retro-epub',2);r.onupgradeneeded=()=>{const d=r.result;for(const n of ['b','books','files'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n)};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}}));
+const tx=(st,mode,fn)=>idbOpen().then(d=>new Promise((ok,no)=>{const t=d.transaction(st,mode),qq=fn(t.objectStore(st));t.oncomplete=()=>ok(qq&&qq.result);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error)}));
+async function thumb(bytes,type){
+  try{
+    const bmp=await createImageBitmap(new Blob([bytes],{type}));
+    const w=260,h=Math.round(bmp.height*w/bmp.width),cv=document.createElement('canvas');
+    cv.width=w;cv.height=Math.min(h,520);cv.getContext('2d').drawImage(bmp,0,0,w,h);
+    return await new Promise(r=>cv.toBlob(r,'image/jpeg',.82));
+  }catch{return null}
+}
 let toastT;
 function toast(s,ms=3500){const m=$('msg');m.textContent=s;m.hidden=false;clearTimeout(toastT);if(ms)toastT=setTimeout(()=>m.hidden=true,ms)}
-async function openFile(f){
-  if(!f)return;
-  toast('Reading '+f.name+'…',0);
-  try{
-    const buf=await f.arrayBuffer();
-    const b=await openEpub(buf,f.name);
-    closeDlg();await start(b);$('msg').hidden=true;
-    idb('readwrite',s=>s.put({name:f.name,buf},'last')).catch(()=>{});
-  }catch(e){toast(e.message||'That file could not be opened.',6000)}
+async function addBook(f){
+  const buf=await f.arrayBuffer(),b=await openEpub(buf,f.name);
+  let have=null;try{have=await tx('books','readonly',s=>s.get(b.id))}catch{}
+  if(!have){
+    const meta={id:b.id,name:f.name,title:b.title,author:b.author,added:Date.now(),opened:0,cover:await b.cover()};
+    try{await tx('files','readwrite',s=>s.put(buf,b.id));await tx('books','readwrite',s=>s.put(meta,b.id))}
+    catch{toast('There isn’t room to keep '+b.title+' in the library on this device.',6000)}
+    try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch{}
+  }
+  return b;
 }
+async function touch(id){try{const m=await tx('books','readonly',s=>s.get(id));if(m){m.opened=Date.now();await tx('books','readwrite',s=>s.put(m,id))}}catch{}}
+async function openFiles(files){
+  files=[...files].filter(Boolean);if(!files.length)return;
+  toast(files.length>1?'Adding '+files.length+' books…':'Reading '+files[0].name+'…',0);
+  const ok=[],bad=[];
+  for(const f of files){try{ok.push(await addBook(f))}catch(e){bad.push(f.name)}}
+  if(ok.length===1&&files.length===1){closeDlg();await start(ok[0]);touch(ok[0].id);$('msg').hidden=true}
+  else{toast('Added '+ok.length+(ok.length===1?' book':' books')+(bad.length?'. Could not read: '+bad.join(', '):'.'),5000);if(!$('lib').hidden)renderLib()}
+  if(files.length===1&&bad.length)toast('That file could not be opened. Is it an EPUB?',6000);
+}
+async function openFromLib(id){
+  try{
+    const [m,buf]=await Promise.all([tx('books','readonly',s=>s.get(id)),tx('files','readonly',s=>s.get(id))]);
+    if(!m||!buf){toast('That book’s file is missing. Add it again.');return false}
+    closeDlg();await start(await openEpub(buf,m.name));touch(id);return true;
+  }catch(e){toast('That book could not be opened.');return false}
+}
+let libSort=store.get('libsort','recent'),covUrls=[];
+async function renderLib(){
+  let list=[];try{list=await tx('books','readonly',s=>s.getAll())}catch{}
+  covUrls.forEach(u=>URL.revokeObjectURL(u));covUrls=[];
+  list.sort(libSort==='title'?(a,b)=>a.title.localeCompare(b.title):(a,b)=>(b.opened||b.added)-(a.opened||a.added));
+  $('libn').textContent=list.length?list.length+(list.length===1?' book':' books'):'';
+  $('libsort').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===libSort));
+  $('libg').innerHTML=list.length?list.map(m=>{
+    const pct=Math.round(store.get('prog:'+m.id,0)*100);
+    let cv;if(m.cover){const u=URL.createObjectURL(m.cover);covUrls.push(u);cv=`<img src="${u}" alt="">`}else cv=`<span class="gen">${esc(m.title)}</span>`;
+    return `<li><button class="card${book&&book.id===m.id?' on':''}" data-id="${esc(m.id)}"><span class="cov">${cv}</span><b>${esc(m.title)}</b><small>${esc(m.author||'Unknown author')}</small><span class="pb"><i style="width:${pct}%"></i></span><small>${pct>=100?'Finished':pct?pct+'% read':'Not started'}</small></button><button class="rm" data-rm="${esc(m.id)}" aria-label="Remove ${esc(m.title)}">×</button></li>`;
+  }).join(''):'<li class="empty">Your shelf is empty. Tap <b>Add books…</b> to choose EPUB files, or drop them on the screen. Books are kept on this device, so they open even offline.</li>';
+}
+$('libadd').onclick=()=>$('file').click();
+$('libsort').onclick=e=>{const b=e.target.closest('button');if(!b)return;libSort=b.dataset.v;store.set('libsort',libSort);renderLib()};
+$('libg').onclick=async e=>{
+  const rm=e.target.closest('[data-rm]');
+  if(rm){
+    if(!rm.classList.contains('sure')){rm.classList.add('sure');rm.textContent='Remove?';setTimeout(()=>{if(rm.isConnected){rm.classList.remove('sure');rm.textContent='×'}},3000);return}
+    const id=rm.dataset.rm;
+    try{await tx('books','readwrite',s=>s.delete(id));await tx('files','readwrite',s=>s.delete(id))}catch{}
+    store.set('prog:'+id,0);renderLib();toast('Removed from library.',1800);return;
+  }
+  const c=e.target.closest('.card');if(c)openFromLib(c.dataset.id);
+};
 
 /* ---------- events ---------- */
-$('open').onclick=()=>$('file').click();
-$('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
+$('file').onchange=e=>{openFiles(e.target.files);e.target.value=''};
 document.querySelectorAll('[data-dlg]').forEach(b=>b.onclick=()=>$(b.dataset.dlg).hidden?openDlg(b.dataset.dlg):closeDlg());
 document.querySelectorAll('.dlg .x').forEach(b=>b.onclick=closeDlg);
 $('tocl').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const e=renderToc.items[+b.dataset.k];closeDlg();load(e.i,e.f||0)};
@@ -615,14 +702,18 @@ let dragN=0;
 addEventListener('dragenter',e=>{e.preventDefault();dragN++;$('drop').classList.add('on')});
 addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;$('drop').classList.remove('on')}});
 addEventListener('dragover',e=>e.preventDefault());
-addEventListener('drop',e=>{e.preventDefault();dragN=0;$('drop').classList.remove('on');openFile(e.dataTransfer.files[0])});
+addEventListener('drop',e=>{e.preventDefault();dragN=0;$('drop').classList.remove('on');openFiles(e.dataTransfer.files)});
 let rt;const ro=new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>relayout(),80)});ro.observe(view);
 const tick=()=>{$('clk').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})};tick();setInterval(tick,15000);
 
 applyPrefs(false);
 (async()=>{
-  try{const last=await idb('readonly',s=>s.get('last'));if(last&&last.buf){await start(await openEpub(last.buf,last.name));return}}catch{}
-  start(sampleBook);
+  try{const last=await tx('b','readonly',s=>s.get('last'));if(last&&last.buf){try{await addBook(new File([last.buf],last.name))}catch{}await tx('b','readwrite',s=>s.delete('last'))}}catch{}
+  try{
+    const list=await tx('books','readonly',s=>s.getAll());
+    if(list.length){list.sort((a,b)=>(b.opened||b.added)-(a.opened||a.added));if(await openFromLib(list[0].id))return}
+  }catch{}
+  await start(sampleBook);
 })();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
