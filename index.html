@@ -20,8 +20,11 @@ body{margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(sa
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;padding:0 12px}
 button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .win{background:var(--bg);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink)}
-.bar{display:flex;align-items:center;gap:10px;height:30px;padding:0 8px;border-bottom:2px solid var(--ink);background:repeating-linear-gradient(var(--bg) 0 3px,var(--ink) 3px 4px) 0 7px/100% 16px no-repeat,var(--bg);flex:none}
+.bar{display:flex;align-items:center;gap:10px;height:36px;padding:0 8px;border-bottom:2px solid var(--ink);background:repeating-linear-gradient(var(--bg) 0 3px,var(--ink) 3px 4px) 0 10px/100% 16px no-repeat,var(--bg);flex:none}
 .bar .t{margin:auto;padding:0 10px;background:var(--bg);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70%}
+.xbtn{position:relative;flex:none;min-height:0;width:34px;height:26px;padding:0;border:2px solid var(--ink);border-radius:4px;background:var(--bg);font:600 15px/1 var(--ui)}
+.xbtn::after{content:'';position:absolute;inset:-10px -8px}
+.xbtn:active{background:var(--ink);color:var(--bg)}
 .box{width:16px;height:16px;min-height:0;padding:0;border:2px solid var(--ink);background:var(--bg);flex:none}
 .btn{border:2px solid var(--ink);border-radius:6px;box-shadow:2px 2px 0 var(--ink);min-height:40px}
 .btn:active{box-shadow:none;transform:translate(2px,2px)}
@@ -31,22 +34,30 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 <body>
 
 <style>
-.menu{display:flex;align-items:center;height:44px;background:var(--bg);border-bottom:2px solid var(--ink);padding:0 4px;flex:none;overflow-x:auto;scrollbar-width:none}
+.menu{display:flex;align-items:center;height:46px;background:var(--bg);border-bottom:2px solid var(--ink);padding:0 var(--edge,4px);flex:none;overflow-x:auto;scrollbar-width:none}
 .menu b{padding:0 12px 0 10px;font-weight:600;white-space:nowrap}
+#more{margin-left:auto;letter-spacing:1px;font-weight:600}
+.clk+#more{margin-left:0}
 .menu button{white-space:nowrap}
 .menu button:hover,.menu button:active,.menu button[aria-expanded=true]{background:var(--ink);color:var(--bg)}
 .menu .clk{margin-left:auto;padding:0 12px;white-space:nowrap}
-@media(max-width:520px){.menu button{padding:0 8px}.menu .clk,.menu .lg{display:none}.menu b{padding:0 6px}}
+@media(max-width:560px){.menu button{padding:0 9px}.menu .clk,.menu .brand{display:none}}
+html.app{--edge:22px}
+html.app .menu{height:52px;padding-top:6px}
+html.app main{padding:10px 14px 14px}
+html.app .stat{padding:0 14px}
+html.app body.focus main{padding:6px 18px 10px}
+html.app .dlg{top:62px;max-height:calc(100dvh - 86px)}
+html.app .dlg.big{top:62px;height:calc(100dvh - 82px)}
 </style>
 <nav class="menu" aria-label="Reader menu">
-  <b>Reader</b>
+  <b class="brand">Reader</b>
   <button data-dlg="lib">Library</button>
   <button data-dlg="toc">Contents</button>
   <button data-dlg="notes">Notes</button>
   <button data-dlg="viewd">View</button>
-  <button id="lock" hidden>Lock</button>
-  <button id="full">Full<span class="lg"> screen</span></button>
   <span class="clk" id="clk"></span>
+  <button id="more" aria-label="More options" aria-expanded="false" aria-haspopup="menu">•••</button>
   <input type="file" id="file" accept=".epub,application/epub+zip" multiple hidden>
 </nav>
 
@@ -186,8 +197,24 @@ a.btn{display:grid;place-items:center;color:inherit;text-decoration:none;padding
 #libg .rm{width:auto;display:grid;place-items:center;position:absolute;top:6px;right:6px;min-height:34px;min-width:34px;padding:0 6px;background:var(--bg);border:2px solid var(--ink);font-size:18px;line-height:1}
 #libg .rm.sure{background:var(--acc);color:#fff;font-size:14px}
 </style>
+<style>
+#scrim{position:fixed;inset:0;z-index:9;background:color-mix(in srgb,var(--bg) 35%,transparent)}
+#scrim[hidden],#moremenu[hidden]{display:none}
+#moremenu{position:fixed;z-index:11;top:50px;right:var(--edge,8px);display:flex;flex-direction:column;min-width:210px;padding:4px 0}
+html.app #moremenu{top:58px}
+#moremenu button{text-align:left;padding:0 16px;min-height:46px}
+#moremenu button:hover,#moremenu button:active{background:var(--ink);color:var(--bg)}
+#moremenu hr{border:0;border-top:2px dotted var(--ink);margin:4px 0;width:100%}
+</style>
+<div id="scrim" hidden></div>
+<div id="moremenu" class="win" role="menu" hidden>
+  <button id="full" role="menuitem">Full screen</button>
+  <button id="lock" role="menuitem" hidden>Lock touch</button>
+  <hr>
+  <button id="addmore" role="menuitem">Add books…</button>
+</div>
 <div id="lib" class="win dlg big" hidden role="dialog" aria-label="Library">
-  <div class="bar"><button class="box x" aria-label="Close"></button><span class="t">Library</span><span class="box" aria-hidden="true"></span></div>
+  <div class="bar"><span class="box" aria-hidden="true"></span><span class="t">Library</span><button class="xbtn x" aria-label="Close">✕</button></div>
   <div class="libtop"><div class="seg" id="libtab"><button data-v="shelf">Shelf</button><button data-v="stats">Stats</button></div><span id="libn"></span></div>
   <div id="shelf" class="pane">
     <div class="libtop"><button class="btn" id="libdir">Books folder…</button><button class="btn" id="libadd">Add files…</button><div class="seg" id="libsort"><button data-v="recent">Recent</button><button data-v="title">Title</button></div></div>
@@ -199,18 +226,18 @@ a.btn{display:grid;place-items:center;color:inherit;text-decoration:none;padding
 </div>
 
 <div id="toc" class="win dlg" hidden role="dialog" aria-label="Contents">
-  <div class="bar"><button class="box x" aria-label="Close"></button><span class="t">Contents</span><span class="box" aria-hidden="true"></span></div>
+  <div class="bar"><span class="box" aria-hidden="true"></span><span class="t">Contents</span><button class="xbtn x" aria-label="Close">✕</button></div>
   <ol id="tocl"></ol>
 </div>
 
 <div id="notes" class="win dlg" hidden role="dialog" aria-label="Notes">
-  <div class="bar"><button class="box x" aria-label="Close"></button><span class="t">Notes &amp; highlights</span><span class="box" aria-hidden="true"></span></div>
+  <div class="bar"><span class="box" aria-hidden="true"></span><span class="t">Notes &amp; highlights</span><button class="xbtn x" aria-label="Close">✕</button></div>
   <ul id="nlist"></ul>
   <div class="acts"><button class="btn" id="ncopy">Copy all</button></div>
 </div>
 
 <div id="viewd" class="win dlg" hidden role="dialog" aria-label="View settings">
-  <div class="bar"><button class="box x" aria-label="Close"></button><span class="t">View</span><span class="box" aria-hidden="true"></span></div>
+  <div class="bar"><span class="box" aria-hidden="true"></span><span class="t">View</span><button class="xbtn x" aria-label="Close">✕</button></div>
   <div class="body">
     <div class="row"><span>Theme</span><div class="seg" data-k="theme"><button data-v="auto">Auto</button><button data-v="day">Day</button><button data-v="night">Night</button></div></div>
     <label class="row"><span>Warm light</span><input type="range" id="warm-r" min="0" max="100" step="5"></label>
@@ -226,7 +253,7 @@ a.btn{display:grid;place-items:center;color:inherit;text-decoration:none;padding
 </div>
 
 <div id="dict" class="win dlg" hidden role="dialog" aria-label="Dictionary">
-  <div class="bar"><button class="box x" aria-label="Close"></button><span class="t">Dictionary</span><span class="box" aria-hidden="true"></span></div>
+  <div class="bar"><span class="box" aria-hidden="true"></span><span class="t">Dictionary</span><button class="xbtn x" aria-label="Close">✕</button></div>
   <div class="body">
     <p id="dw"></p>
     <p id="dout"></p>
@@ -235,7 +262,7 @@ a.btn{display:grid;place-items:center;color:inherit;text-decoration:none;padding
 </div>
 
 <div id="ned" class="win dlg" hidden role="dialog" aria-label="Note">
-  <div class="bar"><button class="box x" aria-label="Close"></button><span class="t">Note</span><span class="box" aria-hidden="true"></span></div>
+  <div class="bar"><span class="box" aria-hidden="true"></span><span class="t">Note</span><button class="xbtn x" aria-label="Close">✕</button></div>
   <div class="body">
     <p id="nq"></p>
     <textarea id="ntext" placeholder="Write a note…" aria-label="Note text"></textarea>
@@ -356,10 +383,10 @@ async function openEpub(buf,name){
 /* ---------- sample book ---------- */
 const SAMPLE=[
 ['The reader','<h1>The reader</h1><p class="sample">Sample book. Open your own EPUB to replace it.</p><p>This is a small, quiet place to read. It opens an EPUB file and lets you turn its pages, one at a time, in a window that looks like it belongs on a desk from long ago.</p><p>Choose <b>Library</b> in the menu bar, then <b>Add books…</b>, or drop .epub files anywhere on the screen. Your books stay on this device, on a shelf with their covers and how far you have read.</p><p>Tap the right side of the page, press the right arrow key, or swipe left to go forward. Tap the left side, press the left arrow, or swipe right to go back. When a chapter runs out, the next one begins.</p>'],
-['Full screen and light','<h2>Full screen and light</h2><p><b>Full screen</b> hides the menu and the window frame so only the words remain. Tap the middle of the page to bring the menu back for a moment, and press Escape or tap <b>Full screen</b> again to leave.</p><p><b>View</b> holds the rest: Day or Night (or Auto, which follows your device), a <b>warm light</b> slider that tints the screen amber for reading late, a <b>dim</b> slider, and the size, typeface, line spacing and margins of the text.</p>'],
+['Full screen and light','<h2>Full screen and light</h2><p><b>Full screen</b>, in the <b>•••</b> menu, hides the menu and the window frame so only the words remain. Tap the middle of the page to bring the menu back for a moment, and press back or Escape to leave.</p><p><b>View</b> holds the rest: Day or Night (or Auto, which follows your device), a <b>warm light</b> slider that tints the screen amber for reading late, a <b>dim</b> slider, and the size, typeface, line spacing and margins of the text.</p>'],
 ['Words and notes','<h2>Words and notes</h2><p>Select any word or phrase and a small toolbar appears. <b>Define</b> opens the dictionary, which shows its meanings, in the book’s own language first when the book isn’t in English, with English definitions. Try it on a curious word like serendipity.</p><p><b>Highlight</b> marks the passage. <b>Note</b> marks it and lets you write beside it. Tap a highlight later to edit or remove it.</p><p>Everything you mark is kept on this device and gathered under <b>Notes</b> in the menu bar, where you can jump back to any passage or copy the lot. Happy reading.</p>']
 ];
-const sampleBook={id:'sample',title:'Welcome to Reader',author:'',lang:'en',sizes:SAMPLE.map(x=>x[1].length),spine:SAMPLE.map((_,i)=>'s'+i),toc:SAMPLE.map((s,i)=>({label:s[0],i,f:null,dep:0})),raw:async i=>({text:'<html><body>'+SAMPLE[i][1]+'</body></html>',path:'s'+i}),img:async()=>''};
+const sampleBook={id:'sample',title:'Welcome to Reader',author:'',lang:'en',sizes:SAMPLE.map(x=>x[1].length),spine:SAMPLE.map((_,i)=>'s'+i),toc:SAMPLE.map((s,i)=>({label:s[0],i,f:null,dep:0})),raw:async i=>({text:'<html xmlns="http://www.w3.org/1999/xhtml"><body>'+SAMPLE[i][1]+'</body></html>',path:'s'+i}),img:async()=>''};
 
 /* ---------- render ---------- */
 async function clean(doc,path){
@@ -553,6 +580,7 @@ function renderNotes(){
 /* ---------- dialogs ---------- */
 const DLG=['lib','toc','notes','viewd','dict','ned'];
 function openDlg(id){
+  closeMore();$('scrim').hidden=false;
   DLG.forEach(d=>{if(d!==id)$(d).hidden=true});
   $(id).hidden=false;
   document.querySelectorAll('[data-dlg]').forEach(b=>b.setAttribute('aria-expanded',b.dataset.dlg===id));
@@ -565,8 +593,8 @@ function openDlg(id){
   if(id==='lib'){renderLib();if(libTab==='stats')renderStats();else autoSync()}
   if(id==='viewd')syncView();
 }
-function closeDlg(){DLG.forEach(d=>$(d).hidden=true);document.querySelectorAll('[data-dlg]').forEach(b=>b.setAttribute('aria-expanded','false'))}
-const anyOpen=()=>DLG.some(d=>!$(d).hidden);
+function closeDlg(){$('scrim').hidden=true;closeMore();DLG.forEach(d=>$(d).hidden=true);document.querySelectorAll('[data-dlg]').forEach(b=>b.setAttribute('aria-expanded','false'))}
+const anyOpen=()=>DLG.some(d=>!$(d).hidden)||!$('moremenu').hidden;
 function renderToc(){
   const items=book.toc.length?book.toc:book.spine.map((_,i)=>({label:'Section '+(i+1),i,f:null,dep:0}));
   $('tocl').innerHTML=items.map((e,k)=>`<li><button data-k="${k}" style="padding-left:${14+e.dep*18}px">${esc(e.label)}</button></li>`).join('');
@@ -676,7 +704,7 @@ $('bigger').onclick=()=>{prefs.fs=Math.min(32,prefs.fs+1);applyPrefs();syncView(
 /* ---------- full screen ---------- */
 function setFocus(on){
   document.body.classList.toggle('focus',on);document.body.classList.remove('peek');
-  $('full').firstChild.textContent=on?'Exit':'Full';
+  $('full').textContent=on?'Exit full screen':'Full screen';closeMore();
   if(on){try{const p=document.documentElement.requestFullscreen?.();p&&p.catch(()=>{})}catch{}}
   else if(document.fullscreenElement){try{document.exitFullscreen().catch(()=>{})}catch{}}
 }
@@ -895,6 +923,11 @@ $('ncopy').onclick=async()=>{
   try{await navigator.clipboard.writeText(txt);toast('Copied '+list.length+' notes.')}catch{toast('Copy was blocked here.')}
 };
 $('nxt').onclick=next;
+function closeMore(){$('moremenu').hidden=true;$('more').setAttribute('aria-expanded','false')}
+$('more').onclick=e=>{e.stopPropagation();const open=$('moremenu').hidden;closeDlg();$('moremenu').hidden=!open;$('more').setAttribute('aria-expanded',String(open));if(open)$('scrim').hidden=false};
+$('scrim').onclick=()=>{closeMore();closeDlg()};
+$('addmore').onclick=()=>{closeMore();$('scrim').hidden=true;$('file').click()};
+if(window.AndroidBridge||matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: standalone)').matches)document.documentElement.classList.add('app');
 const POS=['cpage','cpct','bpct','cleft'];
 $('pg').onclick=()=>{prefs.pos=POS[(POS.indexOf(prefs.pos)+1)%POS.length];store.set('prefs',prefs);if(book)show(true)};
 $('midb').onclick=()=>openDlg('toc');$('prv').onclick=prev;
@@ -951,7 +984,7 @@ function setLock(on){
   showHint(on);
 }
 function showHint(on){const h=$('lockhint');clearTimeout(hintT);h.classList.toggle('on',on);if(on)hintT=setTimeout(()=>h.classList.remove('on'),2500)}
-$('lock').onclick=()=>setLock(true);
+$('lock').onclick=()=>{closeMore();setLock(true)};
 const ov=$('lockov');
 ov.addEventListener('pointerdown',e=>{e.preventDefault();clearTimeout(hintT);const h=$('lockhint');h.classList.add('on');h.classList.remove('hold');void h.offsetWidth;h.classList.add('hold');holdT=setTimeout(()=>{h.classList.remove('hold','on');setLock(false);toast('Touch unlocked.',1500)},1500)});
 const endHold=()=>{clearTimeout(holdT);$('lockhint').classList.remove('hold');hintT=setTimeout(()=>$('lockhint').classList.remove('on'),1500)};
