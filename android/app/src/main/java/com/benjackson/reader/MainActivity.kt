@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
             .addPathHandler("/book/") { path ->
                 try {
                     val uri = Uri.parse(Uri.decode(path))
-                    WebResourceResponse("application/epub+zip", null, contentResolver.openInputStream(uri))
+                    WebResourceResponse("application/octet-stream", null, contentResolver.openInputStream(uri))
                 } catch (e: Exception) {
                     WebResourceResponse("text/plain", null, 404, "Not found", mapOf("Access-Control-Allow-Origin" to "*"), ByteArrayInputStream(ByteArray(0)))
                 }
@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
         web.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 fileCallback?.onReceiveValue(null); fileCallback = cb
-                try { pickFiles.launch(arrayOf("application/epub+zip", "application/octet-stream", "application/zip")) }
+                try { pickFiles.launch(arrayOf("*/*")) }
                 catch (e: Exception) { fileCallback = null; return false }
                 return true
             }
@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(i: Intent?) {
         val uri = i?.data ?: return
         if (i.action != Intent.ACTION_VIEW) return
-        val name = DocumentFile.fromSingleUri(this, uri)?.name ?: "book.epub"
+        val name = DocumentFile.fromSingleUri(this, uri)?.name ?: "book"
         val js = "window.androidOpen?androidOpen(${JSONObject.quote(bookUrl(uri))},${JSONObject.quote(name)}):(window.pendingOpen=[${JSONObject.quote(bookUrl(uri))},${JSONObject.quote(name)}])"
         web.postDelayed({ web.evaluateJavascript(js, null) }, 600)
     }
@@ -153,7 +153,7 @@ class MainActivity : ComponentActivity() {
                 for (f in d.listFiles()) {
                     val n = f.name ?: continue
                     if (f.isDirectory) { if (depth < 5 && !n.startsWith(".")) walk(f, path + n, depth + 1) }
-                    else if (n.endsWith(".epub", true)) {
+                    else if (Regex("\\.(epub|cbz|cbr|cb7)$", RegexOption.IGNORE_CASE).containsMatchIn(n)) {
                         val p = JSONArray(); (path + n).forEach { p.put(it) }
                         out.put(JSONObject().put("name", n).put("size", f.length()).put("url", bookUrl(f.uri)).put("path", p))
                     }

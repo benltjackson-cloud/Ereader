@@ -20,7 +20,7 @@ jobs:
       - name: Copy web app into the Android assets
         run: |
           mkdir -p android/app/src/main/assets
-          cp index.html manifest.json icon-*.png android/app/src/main/assets/
+          cp -r index.html manifest.json icon-*.png vendor android/app/src/main/assets/
       - name: Build APK
         working-directory: android
         run: gradle assembleRelease --no-daemon
