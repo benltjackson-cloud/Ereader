@@ -79,6 +79,15 @@ main{flex:1;display:flex;padding:clamp(8px,3vw,28px);min-height:0}
 #cview.strip .cimg{width:100%;max-height:none;height:auto;min-height:40vh;margin:0}
 #cview.strip .cimg[src]{min-height:0}
 #cview.zoomed{touch-action:none}
+#cview:not(.width):not(.strip){touch-action:none}
+.zw{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transform-origin:0 0}
+.zw img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+#flow img,#flow svg{cursor:zoom-in}
+#zv{position:fixed;inset:0;z-index:36;background:var(--bg)}
+#zv[hidden]{display:none}
+#zvb{position:absolute;inset:0;overflow:hidden;touch-action:none}
+#zvx{position:absolute;z-index:2;top:calc(var(--top,0px) + 14px);right:max(16px,var(--edge,0px));width:46px;height:38px;font-size:18px}
+#zvh{position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));text-align:center;font-size:13px;margin:0;opacity:.75;pointer-events:none}
 #cview .cerr{padding:20px;text-align:center}
 body.comic .page{padding:8px 0 6px}
 .turnov{position:absolute;inset:0;overflow:hidden;background:var(--bg);pointer-events:none;z-index:2}
@@ -225,17 +234,81 @@ a.btn{display:grid;place-items:center;color:inherit;text-decoration:none;padding
   <button id="lock" role="menuitem" hidden>Lock touch</button>
   <hr>
   <button id="addmore" role="menuitem">Add books…</button>
+  <button id="syncmenu" role="menuitem">Sync…</button>
 </div>
 <div id="lib" class="win dlg big" hidden role="dialog" aria-label="Library">
   <div class="bar"><span class="box" aria-hidden="true"></span><span class="t">Library</span><button class="xbtn x" aria-label="Close">✕</button></div>
   <div class="libtop"><div class="seg" id="libtab"><button data-v="shelf">Shelf</button><button data-v="stats">Stats</button></div><span id="libn"></span></div>
   <div id="shelf" class="pane">
-    <div class="libtop"><button class="btn" id="libdir">Books folder…</button><button class="btn" id="libadd">Add files…</button><div class="seg" id="libsort"><button data-v="recent">Recent</button><button data-v="title">Title</button></div></div>
+    <div class="libtop"><button class="btn" id="libdir">Books folder…</button><button class="btn" id="libadd">Add files…</button><div class="seg" id="libsort"><button data-v="recent">Recent</button><button data-v="title">Title</button><button data-v="series">Series</button></div></div>
     <p id="dirline" hidden></p>
     <ul id="libg"></ul>
   </div>
   <div id="stats" class="pane" hidden></div>
   <input type="file" id="dirin" webkitdirectory multiple hidden>
+</div>
+
+<style>
+.stack .cov{box-shadow:3px 3px 0 var(--ink),7px 7px 0 var(--bg),9px 9px 0 var(--ink),13px 13px 0 var(--bg),15px 15px 0 var(--ink)}
+.stack .num{position:absolute;left:8px;top:8px;background:var(--ink);color:var(--bg);font-size:13px;padding:2px 7px}
+#libg .cov{position:relative}
+#libg .sh{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0}
+#libg .sh b{font-size:19px}
+#libg .sh .btn{padding:0 12px}
+#libg .card .vol{position:absolute;left:6px;top:6px;background:var(--bg);border:2px solid var(--ink);font-size:13px;padding:1px 6px}
+.cloud{position:absolute;right:6px;bottom:6px;background:var(--bg);border:2px solid var(--ink);font-size:12px;padding:1px 6px}
+#bedit label{display:block;margin:0 0 12px;font-size:14px}
+#bedit input{display:block;width:100%;margin-top:4px;font:16px var(--ui);color:var(--ink);background:var(--bg);border:2px solid var(--ink);border-radius:4px;padding:8px}
+#bedit .two{display:grid;grid-template-columns:1fr 90px;gap:10px}
+#bedit .rmb.sure{background:var(--acc);color:#fff;border-color:var(--acc)}
+</style>
+<div id="bedit" class="win dlg" hidden role="dialog" aria-label="Book details">
+  <div class="bar"><span class="box" aria-hidden="true"></span><span class="t">Book details</span><button class="xbtn x" aria-label="Close">✕</button></div>
+  <div class="body">
+    <label>Title<input id="be-t" autocomplete="off"></label>
+    <label>Author<input id="be-a" autocomplete="off"></label>
+    <div class="two"><label>Series<input id="be-s" autocomplete="off" list="be-sl" placeholder="None"></label><label>Number<input id="be-n" inputmode="decimal" autocomplete="off"></label></div>
+    <datalist id="be-sl"></datalist>
+    <p id="be-f" style="font-size:13px;opacity:.75;margin:0;overflow-wrap:anywhere"></p>
+  </div>
+  <div class="acts"><button class="btn rmb" id="be-rm">Remove</button><button class="btn" id="be-save">Save</button></div>
+</div>
+
+<style>
+#syncd ol{list-style:decimal;padding:0 0 0 20px;margin:0 0 14px;font-size:15px;line-height:1.45}
+#syncd ol li{margin-bottom:6px}
+#syncd a{color:inherit;text-decoration-color:var(--acc);text-decoration-thickness:2px}
+#syncd label{display:block;margin:0 0 12px;font-size:14px}
+#syncd input{display:block;width:100%;margin-top:4px;font:16px var(--ui);color:var(--ink);background:var(--bg);border:2px solid var(--ink);border-radius:4px;padding:8px}
+#sy-err,#sy-st{font-size:14px;color:var(--acc);min-height:1em;margin:8px 0 0}
+#sy-devs{list-style:none;padding:0;margin:8px 0 14px}
+#sy-devs li{padding:6px 0;border-top:2px dotted color-mix(in srgb,var(--ink) 35%,transparent)}
+#syncd .acts{padding:0}
+</style>
+<div id="syncd" class="win dlg" hidden role="dialog" aria-label="Sync">
+  <div class="bar"><span class="box" aria-hidden="true"></span><span class="t">Sync</span><button class="xbtn x" aria-label="Close">✕</button></div>
+  <div class="body">
+    <div id="sy-off">
+      <p style="margin:0 0 12px">Sync your books, reading position, notes and stats between this device and your others, through a private GitHub repository only you can see.</p>
+      <ol>
+        <li>Create a <b>private</b> repository called <b>reader-sync</b>: <a href="https://github.com/new" target="_blank" rel="noopener">github.com/new</a></li>
+        <li>Make an access token: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">new fine-grained token</a>. Under Repository access pick <b>Only select repositories → reader-sync</b>. Under Permissions set <b>Contents: Read and write</b>. Generate it and copy it.</li>
+        <li>Paste it below. Use the same repository and token on each device.</li>
+      </ol>
+      <label>Repository<input id="sy-repo" value="benltjackson-cloud/reader-sync" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label>Access token<input id="sy-tok" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+      <div class="acts"><button class="btn" id="sy-connect">Connect</button></div>
+      <p id="sy-err"></p>
+      <p style="font-size:13px;opacity:.75;margin:10px 0 0">The token is kept only on this device. Books over 95 MB stay on the device they were added on.</p>
+    </div>
+    <div id="sy-on" hidden>
+      <p style="margin:0">Syncing with <b id="sy-repo-l"></b></p>
+      <p id="sy-last" style="margin:4px 0 0;font-size:14px;opacity:.8"></p>
+      <ul id="sy-devs"></ul>
+      <div class="acts"><button class="btn" id="sy-now">Sync now</button><button class="btn" id="sy-off-btn">Turn off</button></div>
+      <p id="sy-st"></p>
+    </div>
+  </div>
 </div>
 
 <div id="toc" class="win dlg" hidden role="dialog" aria-label="Contents">
@@ -301,6 +374,7 @@ body.locked #lockov{display:block}
 </style>
 <div id="lockov" aria-hidden="true"></div>
 <div id="lockhint" class="win" role="status">Touch is locked. Use the volume keys to turn pages.<br>Press and hold anywhere to unlock.<span id="lockring"><i></i></span></div>
+<div id="zv" hidden role="dialog" aria-label="Picture"><div id="zvb"><div class="zw"><img id="zvi" alt=""></div></div><button class="xbtn" id="zvx" aria-label="Close picture">✕</button><p id="zvh">Pinch or double-tap to zoom · drag to move</p></div>
 <div id="warm"></div><div id="dim"></div>
 
 <script>
@@ -388,7 +462,7 @@ async function openComic(buf,name,z){
   const toc=[];if(new Set(dirs).size>1)dirs.forEach((d,i)=>{if(i===0||d!==dirs[i-1])toc.push({label:d.split('/').pop()||'Start',i,f:null,dep:0})});
   const urls=new Map();
   return {
-    id:name+':'+buf.byteLength,comic:true,name,title,author:g('Writer'),lang:'',
+    id:name+':'+buf.byteLength,comic:true,name,title,author:g('Writer'),lang:'',series,num:parseFloat(num||g('Volume'))||'',
     rtl:/righttoleft/i.test(g('Manga')),
     pages:entries,spine:entries.map(e=>e.name),toc,sizes:entries.map(()=>1),
     url:async i=>{if(!urls.has(i))urls.set(i,URL.createObjectURL(await entries[i].get()));return urls.get(i)},
@@ -422,9 +496,13 @@ async function openEpub(buf,name){
   if(!cov){const cm=q(opf,'meta').find(m=>m.getAttribute('name')==='cover');if(cm)cov=man[cm.getAttribute('content')]}
   if(!cov)cov=Object.entries(man).find(([id,m])=>/^image\//.test(m.type)&&/cover/i.test(id+m.href))?.[1];
   if(cov&&!/^image\//.test(cov.type))cov=null;
+  const metas=q(opf,'meta');let series='',snum='';
+  const cs=metas.find(m=>m.getAttribute('name')==='calibre:series');
+  if(cs){series=cs.getAttribute('content')||'';snum=metas.find(m=>m.getAttribute('name')==='calibre:series_index')?.getAttribute('content')||''}
+  if(!series){const cl=metas.find(m=>m.getAttribute('property')==='belongs-to-collection');if(cl){series=cl.textContent.trim();const cid=cl.getAttribute('id');if(cid)snum=(metas.find(m=>m.getAttribute('refines')==='#'+cid&&m.getAttribute('property')==='group-position')?.textContent||'').trim()}}
   const imgs=new Map();
   return {
-    name,
+    name,series:series.trim(),num:parseFloat(snum)||'',
     author:(q(opf,'creator')[0]?.textContent||'').trim(),
     cover:async()=>{if(!cov)return null;const d=await readZ(z,cov.href);return d?thumb(d,cov.type):null},
     id:name+':'+buf.byteLength,
@@ -506,6 +584,8 @@ async function load(i,at=0){
   }catch(e){flow.replaceChildren(Object.assign(document.createElement('p'),{textContent:'This section could not be read. '+e.message}),marker)}
   paint(notes.filter(n=>n.c===c));
   try{await document.fonts.ready}catch{}
+  const ims=[...flow.querySelectorAll('img')].filter(im=>!im.complete);
+  if(ims.length)await Promise.race([Promise.all(ims.map(im=>im.decode().catch(()=>{}))),new Promise(r=>setTimeout(r,1500))]);
   measure();
   if(at==='end')page=pages-1;
   else if(at&&at.n){const el=flow.querySelector(`mark[data-n="${CSS.escape(at.n)}"]`);page=el?pageOf(el):0}
@@ -514,8 +594,8 @@ async function load(i,at=0){
   show(true);
   flow.querySelectorAll('img').forEach(im=>{if(!im.complete)im.addEventListener('load',()=>relayout(),{once:true})});
 }
-function next(){act();bump(0,1);if(book.comic)return comicStep(1);if(page<pages-1)turn(1,i=>{page++;show(i)});else if(c<book.spine.length-1)turn(1,()=>load(c+1,0))}
-function prev(){act();if(book.comic)return comicStep(-1);if(page>0)turn(-1,i=>{page--;show(i)});else if(c>0)turn(-1,()=>load(c-1,'end'))}
+function next(){act();bump(0,1);markPos();if(book.comic)return comicStep(1);if(page<pages-1)turn(1,i=>{page++;show(i)});else if(c<book.spine.length-1)turn(1,()=>load(c+1,0))}
+function prev(){act();markPos();if(book.comic)return comicStep(-1);if(page>0)turn(-1,i=>{page--;show(i)});else if(c>0)turn(-1,()=>load(c-1,'end'))}
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
 let turning=[];
 async function turn(dir,fn){
@@ -552,7 +632,31 @@ async function dissolve(ov){
 
 const cview=$('cview');
 const cdir=()=>{const v=store.get('cdir:'+book.id,null);return v==null?(book.rtl?'rtl':'ltr'):v};
-let zoom=null;
+function zoomable(box){
+  const pts=new Map();let st={s:1,x:0,y:0},g=null,moved=false;
+  const tgt=()=>box.querySelector('.zw');
+  const apply=()=>{const t=tgt();if(t)t.style.transform=st.s>1.001?`translate(${st.x}px,${st.y}px) scale(${st.s})`:'';box.classList.toggle('zoomed',st.s>1.001)};
+  const rel=e=>{const r=box.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+  const clampXY=()=>{const r=box.getBoundingClientRect();st.x=Math.min(0,Math.max(r.width-r.width*st.s,st.x));st.y=Math.min(0,Math.max(r.height-r.height*st.s,st.y))};
+  const z={get on(){return st.s>1.001},get moved(){return moved},
+    reset(){st={s:1,x:0,y:0};g=null;pts.clear();apply()},
+    at(x,y,ns){const px=(x-st.x)/st.s,py=(y-st.y)/st.s;st.s=ns;st.x=x-px*ns;st.y=y-py*ns;clampXY();apply()},
+    dbl(e){const p=rel(e);if(z.on)z.reset();else z.at(p.x,p.y,2.5)}};
+  box.addEventListener('pointerdown',e=>{
+    pts.set(e.pointerId,rel(e));
+    if(pts.size===1){moved=false;const p=rel(e);g={pan:true,px:p.x,py:p.y,x:st.x,y:st.y}}
+    else if(pts.size===2){const [a,b]=[...pts.values()];g={d:Math.hypot(a.x-b.x,a.y-b.y)||1,s:st.s,cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,x:st.x,y:st.y};moved=true}
+  });
+  box.addEventListener('pointermove',e=>{
+    if(!pts.has(e.pointerId)||!g)return;pts.set(e.pointerId,rel(e));
+    if(pts.size>=2&&g.d){const [a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y),ns=Math.min(6,Math.max(1,g.s*d/g.d)),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,px=(g.cx-g.x)/g.s,py=(g.cy-g.y)/g.s;st.s=ns;st.x=cx-px*ns;st.y=cy-py*ns;clampXY();apply()}
+    else if(g.pan&&st.s>1.001){const p=pts.get(e.pointerId);st.x=g.x+p.x-g.px;st.y=g.y+p.y-g.py;clampXY();apply();if(Math.abs(p.x-g.px)+Math.abs(p.y-g.py)>6)moved=true}
+  });
+  const up=e=>{pts.delete(e.pointerId);if(pts.size===1){const p=[...pts.values()][0];g={pan:true,px:p.x,py:p.y,x:st.x,y:st.y}}else if(!pts.size){g=null;if(st.s<1.05&&st.s!==1)z.reset()}};
+  box.addEventListener('pointerup',up);box.addEventListener('pointercancel',up);
+  return z;
+}
+const cz=zoomable(cview);
 function showComic(){
   const n=book.pages.length,bp=(c+1)/n;
   $('pg').textContent=prefs.pos==='bpct'?Math.floor(bp*100)+'%':prefs.pos==='cleft'?(n-c-1===0?'Last page':(n-c-1)+' left'):(c+1)+' / '+n;
@@ -564,7 +668,7 @@ function showComic(){
 }
 function prune(){for(const k of book.held())if(Math.abs(k-c)>(prefs.cfit==='strip'?12:4))book.drop(k)}
 async function loadComic(i,at){
-  const n=book.pages.length;c=Math.max(0,Math.min(n-1,i));zoom=null;
+  const n=book.pages.length;c=Math.max(0,Math.min(n-1,i));cz.reset();
   cview.className=prefs.cfit==='page'?'':prefs.cfit;
   if(prefs.cfit==='strip'){
     buildStrip();
@@ -577,7 +681,7 @@ async function loadComic(i,at){
     if(!u){cview.innerHTML='<p class="cerr">This page could not be read.</p>';showComic();return}
     const im=new Image();im.className='cimg';im.alt='Page '+(c+1);im.draggable=false;im.src=u;
     try{await im.decode()}catch{}
-    cview.replaceChildren(im);
+    if(prefs.cfit==='page'){const zw=document.createElement('div');zw.className='zw';zw.append(im);cview.replaceChildren(zw)}else cview.replaceChildren(im);
     cview.scrollTop=at==='end'&&prefs.cfit==='width'?cview.scrollHeight:0;
     [c+1,c+2,c-1].filter(k=>k>=0&&k<n).forEach(k=>book.url(k).catch(()=>{}));
   }
@@ -599,27 +703,19 @@ cview.addEventListener('scroll',()=>{
   clearTimeout(stripT);stripT=setTimeout(()=>{
     const top=cview.getBoundingClientRect().top+cview.clientHeight*.3;
     let cur=c;for(const im of cview.querySelectorAll('img')){const r=im.getBoundingClientRect();if(r.top<=top&&r.bottom>top){cur=+im.dataset.i;break}}
-    if(cur!==c){if(cur>c)bump(0,cur-c);c=cur;prune();showComic()}
+    if(cur!==c){if(cur>c)bump(0,cur-c);c=cur;prune();showComic();markPos()}
     act();
   },120);
 },{passive:true});
 function comicStep(d){
   if(prefs.cfit==='strip'){cview.scrollBy({top:d*cview.clientHeight*.85,behavior:RM.matches?'auto':'smooth'});return}
-  if(zoom)resetZoom();
+  if(cz.on)cz.reset();
   if(prefs.cfit==='width'){
     if(d>0&&cview.scrollTop+cview.clientHeight<cview.scrollHeight-4){cview.scrollBy({top:cview.clientHeight*.85,behavior:'smooth'});return}
     if(d<0&&cview.scrollTop>4){cview.scrollBy({top:-cview.clientHeight*.85,behavior:'smooth'});return}
   }
   const n=c+d;if(n<0||n>=book.pages.length)return;
   turn(cdir()==='rtl'?-d:d,()=>loadComic(n,d<0?'end':0));
-}
-function resetZoom(){zoom=null;cview.classList.remove('zoomed');const im=cview.querySelector('.cimg');if(im){im.style.transform='';im.style.transformOrigin=''}}
-function toggleZoom(x,y){
-  const im=cview.querySelector('.cimg');if(!im||prefs.cfit==='strip')return;
-  if(zoom){resetZoom();return}
-  const r=im.getBoundingClientRect();
-  zoom={ox:x-r.left,oy:y-r.top,dx:0,dy:0,s:2.5};
-  im.style.transformOrigin=`${zoom.ox}px ${zoom.oy}px`;im.style.transform=`scale(${zoom.s})`;cview.classList.add('zoomed');
 }
 async function start(b){
   book=b;notes=[];
@@ -695,10 +791,11 @@ async function saveNote(n){
   n.ts=Date.now();
   if(i<0)notes.push(n);else notes[i]=n;
   persistLocal();renderNotes();
-  await pushNote(n);persistLocal();
+  await pushNote(n);persistLocal();scheduleSync();
 }
 async function removeNote(id){
   notes=notes.filter(n=>n.id!==id);persistLocal();unpaint(id);renderNotes();
+  if(book){const t=store.get('tomb:'+book.id,[]);t.push({id,ts:Date.now()});store.set('tomb:'+book.id,t);scheduleSync()}
   if(cap.db){try{await col().doc(id).delete()}catch{}}
 }
 function newNote(r){
@@ -713,7 +810,7 @@ function renderNotes(){
 }
 
 /* ---------- dialogs ---------- */
-const DLG=['lib','toc','notes','viewd','dict','ned'];
+const DLG=['syncd','bedit','lib','toc','notes','viewd','dict','ned'];
 function openDlg(id){
   closeMore();$('scrim').hidden=false;
   DLG.forEach(d=>{if(d!==id)$(d).hidden=true});
@@ -863,11 +960,18 @@ async function thumb(bytes,type){
 }
 let toastT;
 function toast(s,ms=3500){const m=$('msg');m.textContent=s;m.hidden=false;clearTimeout(toastT);if(ms)toastT=setTimeout(()=>m.hidden=true,ms)}
+function guessSeries(name){
+  const base=(name||'').replace(/\.[a-z0-9]{2,4}$/i,'').replace(/_+/g,' ').replace(/\s*[\(\[][^\)\]]*[\)\]]\s*/g,' ').replace(/\s+/g,' ').trim();
+  const m=base.match(/^(.*?)[\s,:.-]*\b(?:v|vol\.?|volume|book|tome|t|no\.?)\s*(\d+(?:\.\d+)?)\b/i)||base.match(/^(.*?)\s*#\s*(\d+(?:\.\d+)?)/)||base.match(/^(.*?\D)[\s-]+(\d{1,4}(?:\.\d+)?)$/);
+  if(m){const n=m[1].replace(/[\s,:.-]+$/,'').trim();if(n.length>1)return{series:n,num:+m[2]}}
+  return null;
+}
+function seriesOf(m){if(m.series!==undefined&&(m.series||m.manual))return{series:m.series||'',num:m.num};const g=guessSeries(m.name||m.title);return g||{series:'',num:''}}
 async function addBook(f){
   const buf=await f.arrayBuffer(),b=await openBook(buf,f.name);
   let have=null;try{have=await tx('books','readonly',s=>s.get(b.id))}catch{}
   if(!have){
-    const meta={id:b.id,name:f.name,title:b.title,author:b.author,added:Date.now(),opened:0,cover:await b.cover()};
+    const meta={id:b.id,name:f.name,title:b.title,author:b.author,series:b.series||'',num:b.num,added:Date.now(),opened:0,cover:await b.cover()};
     try{await tx('files','readwrite',s=>s.put(buf,b.id));await tx('books','readwrite',s=>s.put(meta,b.id))}
     catch{toast('There isn’t room to keep '+b.title+' in the library on this device.',6000)}
     try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch{}
@@ -893,22 +997,50 @@ async function openFromLib(id){
       const old=store.get('cached',null);
       try{if(old&&old!==id)await tx('files','readwrite',s=>s.delete(old));await tx('files','readwrite',s=>s.put(buf,id));store.set('cached',id)}catch{}
     }
+    if(m&&!buf&&m.file&&m.src!=='dir'){try{buf=await downloadBook(m)}catch(e){toast(e.message||'Could not download that book.',5000);return false}}
     if(!m||!buf){toast('That book’s file is missing. Add it again.');return false}
     closeDlg();await start(await openBook(buf,m.name));touch(id);return true;
   }catch(e){toast('That book could not be opened.');return false}
 }
 let libSort=store.get('libsort','recent'),covUrls=[];
+let libSeries=null;
 async function renderLib(){
   let list=[];try{list=await tx('books','readonly',s=>s.getAll())}catch{}
   covUrls.forEach(u=>URL.revokeObjectURL(u));covUrls=[];
-  list.sort(libSort==='title'?(a,b)=>a.title.localeCompare(b.title):(a,b)=>(b.opened||b.added)-(a.opened||a.added));
+  list.forEach(m=>{const g=seriesOf(m);m._s=g.series;m._n=g.num});
+  const recent=(a,b)=>(b.opened||b.added)-(a.opened||a.added);
   $('libn').textContent=list.length?list.length+(list.length===1?' book':' books'):'';
   $('libsort').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===libSort));
-  $('libg').innerHTML=list.length?list.map(m=>{
-    const pct=Math.round(store.get('prog:'+m.id,0)*100);
-    let cv;if(m.cover){const u=URL.createObjectURL(m.cover);covUrls.push(u);cv=`<img src="${u}" alt="">`}else cv=`<span class="gen">${esc(m.title)}</span>`;
-    return `<li><button class="card${book&&book.id===m.id?' on':''}" data-id="${esc(m.id)}"><span class="cov">${cv}</span><b>${esc(m.title)}</b><small>${esc(m.author||'Unknown author')}</small><span class="pb"><i style="width:${pct}%"></i></span><small>${pct>=100?'Finished':pct?pct+'% read':'Not started'}</small></button><button class="rm" data-rm="${esc(m.id)}" aria-label="Remove ${esc(m.title)}">×</button></li>`;
-  }).join(''):'<li class="empty">Your shelf is empty. Tap <b>Add books…</b> to choose EPUB files, or drop them on the screen. Books are kept on this device, so they open even offline.</li>';
+  const pctOf=m=>Math.round(store.get('prog:'+m.id,0)*100);
+  const cov=m=>{if(m.cover){const u=URL.createObjectURL(m.cover);covUrls.push(u);return `<img src="${u}" alt="">`}return `<span class="gen">${esc(m.title)}</span>`};
+  const card=(m,showVol)=>{const pct=pctOf(m);return `<li><button class="card${book&&book.id===m.id?' on':''}" data-id="${esc(m.id)}"><span class="cov">${cov(m)}${showVol&&m._n!==''&&m._n!=null?`<span class="vol">#${esc(m._n)}</span>`:''}${m.src==='cloud'?'<span class="cloud">Cloud</span>':''}</span><b>${esc(m.title)}</b><small>${esc(m.author||'Unknown author')}</small><span class="pb"><i style="width:${pct}%"></i></span><small>${pct>=100?'Finished':pct?pct+'% read':'Not started'}</small></button><button class="rm" data-edit="${esc(m.id)}" aria-label="Details for ${esc(m.title)}">⋯</button></li>`};
+  if(!list.length){$('libg').innerHTML='<li class="empty">Your shelf is empty. Tap <b>Add files…</b> or <b>Books folder…</b> to bring in EPUB, CBZ, CBR or CB7 files. Books are kept on this device, so they open even offline.</li>';return}
+  let html='';
+  if(libSort==='series'){
+    const groups=new Map();
+    for(const m of list){const k=(m._s||'').toLowerCase();if(!k)continue;if(!groups.has(k))groups.set(k,{name:m._s,items:[]});groups.get(k).items.push(m)}
+    const byNum=(a,b)=>((a._n===''?1e9:+a._n)-(b._n===''?1e9:+b._n))||a.title.localeCompare(b.title,undefined,{numeric:true});
+    if(libSeries&&groups.has(libSeries)){
+      const g=groups.get(libSeries);
+      html=`<li class="sh"><button class="btn" id="libback">← All</button><b>${esc(g.name)}</b><small>${g.items.length} books</small></li>`+g.items.sort(byNum).map(m=>card(m,true)).join('');
+    }else{
+      libSeries=null;
+      const entries=[];
+      for(const [k,g] of groups)if(g.items.length>1)entries.push({k,g,t:Math.max(...g.items.map(m=>m.opened||m.added))});
+      const inGroup=new Set(entries.flatMap(e=>e.g.items.map(m=>m.id)));
+      for(const m of list)if(!inGroup.has(m.id))entries.push({m,t:m.opened||m.added});
+      entries.sort((a,b)=>b.t-a.t);
+      html=entries.map(e=>{
+        if(e.m)return card(e.m,false);
+        const items=e.g.items.sort(byNum),fin=items.filter(m=>pctOf(m)>=100).length,avg=Math.round(items.reduce((a,m)=>a+pctOf(m),0)/items.length);
+        return `<li><button class="card stack" data-series="${esc(e.k)}"><span class="cov">${cov(items[0])}<span class="num">${items.length}</span></span><b>${esc(e.g.name)}</b><small>${items.length} books</small><span class="pb"><i style="width:${avg}%"></i></span><small>${fin?fin+' of '+items.length+' finished':avg?avg+'% read':'Not started'}</small></button></li>`;
+      }).join('');
+    }
+  }else{
+    list.sort(libSort==='title'?(a,b)=>a.title.localeCompare(b.title,undefined,{numeric:true}):recent);
+    html=list.map(m=>card(m,false)).join('');
+  }
+  $('libg').innerHTML=html;
 }
 $('libadd').onclick=()=>$('file').click();
 
@@ -952,7 +1084,7 @@ async function syncDir(ask){
       showDirLine(h,true,`Adding ${i} of ${found.length}…`);
       try{
         const b=await openBook(file?await file.arrayBuffer():await (await fetch(f.url)).arrayBuffer(),fname);
-        const meta={id,name:fname,url:f.url,title:b.title,author:b.author,added:Date.now(),opened:0,cover:await b.cover(),src:'dir',path:f.path};
+        const meta={id,name:fname,url:f.url,title:b.title,author:b.author,series:b.series||'',num:b.num,added:Date.now(),opened:0,cover:await b.cover(),src:'dir',path:f.path};
         await tx('books','readwrite',s=>s.put(meta,id));
         added++;
       }catch{}
@@ -1001,7 +1133,7 @@ setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastAct<180
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveST(true);else act()});
 const fmt=s=>{s=Math.round(s/60);const h=Math.floor(s/60),m=s%60;return h?h+'h '+(m?m+'m':''):m+'m'};
 function renderStats(){
-  const now=new Date(),days=ST.days;
+  const now=new Date(),AS=allStats(),days=AS.days;
   let week=0,bars=[];
   for(let i=13;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i),v=(days[dk(d)]||{}).s||0;if(i<7)week+=v;bars.push([d,v,i===0])}
   const max=Math.max(1800,...bars.map(b=>b[1]));
@@ -1009,7 +1141,7 @@ function renderStats(){
   if(!((days[dk(d)]||{}).s>=60))d.setDate(d.getDate()-1);
   while((days[dk(d)]||{}).s>=60){streak++;d.setDate(d.getDate()-1)}
   const vals=Object.values(days),tot=vals.reduce((a,x)=>a+x.s,0),pgs=vals.reduce((a,x)=>a+x.p,0);
-  const bl=Object.entries(ST.books).sort((a,b)=>(b[1].last||0)-(a[1].last||0));
+  const bl=Object.entries(AS.books).sort((a,b)=>(b[1].last||0)-(a[1].last||0));
   const yr=now.getFullYear(),fin=bl.filter(([,b])=>b.done&&new Date(b.done).getFullYear()===yr).length;
   const today=(days[dk(now)]||{}).s||0;
   $('stats').innerHTML=`<div class="figs">
@@ -1038,21 +1170,252 @@ function setTab(){
 setTab();
 $('libsort').onclick=e=>{const b=e.target.closest('button');if(!b)return;libSort=b.dataset.v;store.set('libsort',libSort);renderLib()};
 $('libg').onclick=async e=>{
-  const rm=e.target.closest('[data-rm]');
-  if(rm){
-    if(!rm.classList.contains('sure')){rm.classList.add('sure');rm.textContent='Remove?';setTimeout(()=>{if(rm.isConnected){rm.classList.remove('sure');rm.textContent='×'}},3000);return}
-    const id=rm.dataset.rm;
-    try{await tx('books','readwrite',s=>s.delete(id));await tx('files','readwrite',s=>s.delete(id))}catch{}
-    store.set('prog:'+id,0);renderLib();toast('Removed from library.',1800);return;
-  }
+  if(e.target.closest('#libback')){libSeries=null;renderLib();return}
+  const st=e.target.closest('[data-series]');if(st){libSeries=st.dataset.series;renderLib();$('libg').scrollTop=0;return}
+  const ed=e.target.closest('[data-edit]');if(ed){editBook(ed.dataset.edit);return}
   const c=e.target.closest('.card');if(c)openFromLib(c.dataset.id);
 };
+let editing2=null;
+async function editBook(id){
+  let m=null;try{m=await tx('books','readonly',s=>s.get(id))}catch{}
+  if(!m)return;editing2=m;
+  const g=seriesOf(m);
+  $('be-t').value=m.title||'';$('be-a').value=m.author||'';$('be-s').value=g.series||'';$('be-n').value=g.num===''||g.num==null?'':g.num;
+  $('be-f').textContent=(m.name||'')+(m.src==='cloud'?' · in the cloud, not downloaded yet':m.src==='dir'?' · from your books folder':'');
+  try{const all=await tx('books','readonly',s=>s.getAll());$('be-sl').innerHTML=[...new Set(all.map(x=>seriesOf(x).series).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('')}catch{}
+  const rb=$('be-rm');rb.classList.remove('sure');rb.textContent='Remove';
+  openDlg('bedit');
+}
+$('be-save').onclick=async()=>{
+  const m=editing2;if(!m)return;
+  m.title=$('be-t').value.trim()||m.title;m.author=$('be-a').value.trim();m.series=$('be-s').value.trim();m.num=parseFloat($('be-n').value)||'';m.manual=true;m.edited=Date.now();
+  try{await tx('books','readwrite',s=>s.put(m,m.id))}catch{}
+  if(book&&book.id===m.id){book.title=m.title;book.author=m.author;$('ttl').textContent=m.title;show(true)}
+  editing2=null;openDlg('lib');scheduleSync&&scheduleSync();
+};
+$('be-rm').onclick=async()=>{
+  const m=editing2,rb=$('be-rm');if(!m)return;
+  if(!rb.classList.contains('sure')){rb.classList.add('sure');rb.textContent=syncOn()?'Remove from all devices?':'Tap again to remove';return}
+  try{await tx('books','readwrite',s=>s.delete(m.id));await tx('files','readwrite',s=>s.delete(m.id))}catch{}
+  store.set('prog:'+m.id,0);
+  if(syncOn())removeRemote(m);
+  editing2=null;openDlg('lib');toast('Removed from library.',1800);
+};
+
+/* ---------- sync (private GitHub repo) ---------- */
+const syncCfg=()=>store.get('sync',null);
+function syncOn(){const x=syncCfg();return !!(x&&x.token&&x.repo)}
+const devId=store.get('dev',null)||(()=>{const v='d'+Math.random().toString(36).slice(2,10);store.set('dev',v);return v})();
+const devName=AB?'Android phone':/Electron/.test(navigator.userAgent)?(/Mac/.test(navigator.platform)?'Mac':'Desktop'):'Browser';
+const encPath=p=>p.split('/').map(encodeURIComponent).join('/');
+async function gh(path,o={},cf=syncCfg()){
+  const url='https://api.github.com/repos/'+cf.repo+(path===''?'':'/contents/'+encPath(path));
+  const h={Authorization:'Bearer '+cf.token,Accept:o.raw?'application/vnd.github.raw':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+  if(o.body)h['Content-Type']='application/json';
+  const r=await fetch(url,{method:o.method||'GET',cache:'no-store',headers:h,body:o.body?JSON.stringify(o.body):undefined});
+  if(r.status===404&&!o.method)return null;
+  if(!r.ok){let m='';try{m=(await r.json()).message}catch{}throw Object.assign(new Error(m||'GitHub error '+r.status),{status:r.status})}
+  if(o.raw)return r;
+  return r.status===204?null:r.json();
+}
+const b64blob=b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(String(f.result).split(',')[1]||'');f.onerror=()=>no(f.error);f.readAsDataURL(b)});
+const safeName=x=>(x||'book').replace(/[^\w.\- ]+/g,'_').replace(/\s+/g,' ').trim().slice(0,120);
+const filePath=m=>'books/'+m.id.split(':').pop()+'-'+safeName(m.name||m.title);
+const putMeta=m=>tx('books','readwrite',s=>s.put(m,m.id));
+let remotes=store.get('remotes',{}),syncBusy=false,syncT=null,syncMsg='';
+function markPos(){if(book&&book.id!=='sample')store.set('post:'+book.id,Date.now());scheduleSync()}
+function scheduleSync(){if(!syncOn())return;clearTimeout(syncT);syncT=setTimeout(()=>syncNow(false),20000)}
+function setSyncStatus(t){syncMsg=t;const el=$('sy-st');if(el)el.textContent=t}
+function toastAction(text,label,fn){
+  const m=$('msg');m.replaceChildren(Object.assign(document.createElement('span'),{textContent:text+' '}));
+  const b=document.createElement('button');b.className='btn';b.style.marginLeft='8px';b.style.minHeight='34px';b.textContent=label;
+  b.onclick=()=>{m.hidden=true;fn()};m.append(b);m.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>m.hidden=true,9000);
+}
+function localDoc(lib){
+  const pos={},nts={},tombs={};
+  for(let i=0;i<localStorage.length;i++){
+    const k=localStorage.key(i);if(!k||!k.startsWith('rer:'))continue;const sub=k.slice(4);
+    if(sub.startsWith('pos:')){const id=sub.slice(4);if(id!=='sample')pos[id]=Object.assign({},store.get(sub,{}),{t:store.get('post:'+id,0),p:store.get('prog:'+id,0)})}
+    else if(sub.startsWith('notes:')&&sub!=='notes:sample')nts[sub.slice(6)]=store.get(sub,[]);
+    else if(sub.startsWith('tomb:'))tombs[sub.slice(5)]=store.get(sub,[]);
+  }
+  const l={};
+  for(const m of lib)if(m.file)l[m.id]={title:m.title,author:m.author||'',series:m.series||'',num:m.num??'',manual:!!m.manual,name:m.name,file:m.file,cover:m.coverFile||'',added:m.added||0,edited:m.edited||0};
+  return {v:1,device:{id:devId,name:devName,ts:Date.now()},pos,notes:nts,tombs,stats:ST,lib:l,removed:store.get('removed',{})};
+}
+async function pullDocs(){
+  const dir=await gh('devices');if(!dir)return [];
+  const out=[];
+  for(const f of dir){
+    if(f.type!=='file'||!/\.json$/.test(f.name)||f.name===devId+'.json')continue;
+    try{const r=await gh('devices/'+f.name,{raw:true});const d=await r.json();if(d&&d.device)out.push(d)}catch{}
+  }
+  return out;
+}
+function mergeNotes(id,remoteNotes,remoteTombs){
+  const tomb=new Map();
+  for(const t of [...store.get('tomb:'+id,[]),...(remoteTombs||[])])tomb.set(t.id,Math.max(tomb.get(t.id)||0,t.ts||0));
+  const loc=new Map(store.get('notes:'+id,[]).map(n=>[n.id,n]));let ch=false;
+  for(const n of remoteNotes||[]){const l=loc.get(n.id);if((!l||(n.ts||0)>(l.ts||0))&&!((tomb.get(n.id)||0)>=(n.ts||0))){loc.set(n.id,n);ch=true}}
+  for(const [tid,ts] of tomb){const l=loc.get(tid);if(l&&ts>=(l.ts||0)){loc.delete(tid);ch=true}}
+  store.set('tomb:'+id,[...tomb].map(([i,ts])=>({id:i,ts})));
+  if(ch)store.set('notes:'+id,[...loc.values()]);
+  return ch;
+}
+async function mergeDocs(others){
+  let lib=[];try{lib=await tx('books','readonly',s=>s.getAll())}catch{}
+  const have=new Map(lib.map(m=>[m.id,m])),mine=store.get('removed',{}),gone={};
+  for(const o of others)for(const [id,ts] of Object.entries(o.removed||{}))gone[id]=Math.max(gone[id]||0,ts);
+  for(const [id,ts] of Object.entries(gone)){const m=have.get(id);if(m&&ts>(m.added||0)&&ts>(m.opened||0)){try{await tx('books','readwrite',s=>s.delete(id));await tx('files','readwrite',s=>s.delete(id))}catch{}have.delete(id)}}
+  let jump=null,notesChanged=false;
+  for(const o of others){
+    remotes[o.device.id]={name:o.device.name,ts:o.device.ts,stats:o.stats||{days:{},books:{}}};
+    for(const [id,r] of Object.entries(o.lib||{})){
+      if((gone[id]||0)>(r.added||0)||(mine[id]||0)>(r.added||0))continue;
+      const m=have.get(id);
+      if(!m){const nm={id,name:r.name,title:r.title,author:r.author,series:r.series,num:r.num,manual:r.manual,added:r.added||Date.now(),opened:0,cover:null,src:'cloud',file:r.file,coverFile:r.cover,edited:r.edited||0,synced:true};await putMeta(nm);have.set(id,nm)}
+      else{
+        let ch=false;
+        if((r.edited||0)>(m.edited||0)){Object.assign(m,{title:r.title,author:r.author,series:r.series,num:r.num,manual:r.manual,edited:r.edited});ch=true}
+        if(!m.file&&r.file){m.file=r.file;m.coverFile=r.cover;m.synced=true;ch=true}
+        if(ch)await putMeta(m);
+      }
+    }
+    for(const [id,p] of Object.entries(o.pos||{})){
+      if((p.t||0)>store.get('post:'+id,0)){
+        store.set('pos:'+id,{c:p.c,f:p.f||0});store.set('post:'+id,p.t);store.set('prog:'+id,p.p||0);
+        if(book&&book.id===id)jump={c:p.c,f:p.f||0,from:o.device.name};
+      }
+    }
+    const ids=new Set([...Object.keys(o.notes||{}),...Object.keys(o.tombs||{})]);
+    for(const id of ids)if(mergeNotes(id,(o.notes||{})[id],(o.tombs||{})[id])&&book&&book.id===id)notesChanged=true;
+  }
+  store.set('remotes',remotes);
+  if(notesChanged&&book&&!book.comic){notes=store.get('notes:'+book.id,[]);renderNotes();load(c,frac())}
+  if(jump&&book&&(jump.c!==c||Math.abs(jump.f-(book.comic?0:frac()))>0.02)){
+    const j=jump;toastAction('Your '+j.from+' is further along in this book.','Go there',()=>load(j.c,j.f));
+  }
+}
+async function pushDoc(){
+  let lib=[];try{lib=await tx('books','readonly',s=>s.getAll())}catch{}
+  const body=localDoc(lib),path='devices/'+devId+'.json';
+  const content=await b64blob(new Blob([JSON.stringify(body)],{type:'application/json'}));
+  const put=sha=>gh(path,{method:'PUT',body:Object.assign({message:'Sync from '+devName,content},sha?{sha}:{})});
+  let r;
+  try{r=await put(store.get('devsha',null))}
+  catch(e){if(e.status===409||e.status===422){const cur=await gh(path);r=await put(cur&&cur.sha)}else throw e}
+  store.set('devsha',r.content.sha);
+}
+async function uploadBooks(){
+  const listing=await gh('books')||[],there=new Set(listing.map(f=>'books/'+f.name));
+  let lib=[];try{lib=await tx('books','readonly',s=>s.getAll())}catch{}
+  const todo=lib.filter(m=>m.src!=='cloud'&&!m.tooBig&&!(m.file&&there.has(m.file)));
+  let n=0,did=0;
+  for(const m of todo){
+    const path=filePath(m);n++;
+    if(!there.has(path)){
+      let buf=null;try{buf=await tx('files','readonly',s=>s.get(m.id))}catch{}
+      if(!buf&&m.src==='dir'){try{buf=await fromDir(m.path,m.url)}catch{continue}}
+      if(!buf)continue;
+      if(buf.byteLength>95e6){m.tooBig=true;await putMeta(m);continue}
+      setSyncStatus(`Uploading ${n} of ${todo.length}: ${m.title}`);
+      await gh(path,{method:'PUT',body:{message:'Add '+m.title,content:await b64blob(new Blob([buf]))}});
+    }
+    if(m.cover){const cp='covers/'+path.slice(6)+'.jpg';try{const ex=await gh(cp);if(!ex)await gh(cp,{method:'PUT',body:{message:'Cover for '+m.title,content:await b64blob(m.cover)}});m.coverFile=cp}catch{}}
+    m.file=path;m.synced=true;await putMeta(m);did++;
+  }
+  return did;
+}
+async function fetchCovers(){
+  let lib=[];try{lib=await tx('books','readonly',s=>s.getAll())}catch{}
+  let k=0;
+  for(const m of lib){
+    if(m.cover||!m.coverFile||k>=40)continue;k++;
+    try{const r=await gh(m.coverFile,{raw:true});if(r){m.cover=await r.blob();await putMeta(m)}}catch{}
+  }
+}
+async function downloadBook(m){
+  toast('Downloading '+m.title+'…',0);
+  const r=await gh(m.file,{raw:true});
+  if(!r)throw new Error('That book is no longer in your sync repository.');
+  const buf=await r.arrayBuffer();
+  await tx('files','readwrite',s=>s.put(buf,m.id));
+  m.src='local';if(!m.cover){try{const b=await openBook(buf,m.name);m.cover=await b.cover()}catch{}}
+  await putMeta(m);$('msg').hidden=true;
+  return buf;
+}
+async function removeRemote(m){
+  const rm=store.get('removed',{});rm[m.id]=Date.now();store.set('removed',rm);
+  if(!m.file){scheduleSync();return}
+  try{
+    for(const p of [m.file,m.coverFile].filter(Boolean)){const ex=await gh(p);if(ex&&ex.sha)await gh(p,{method:'DELETE',body:{message:'Remove '+m.title,sha:ex.sha}})}
+  }catch{}
+  scheduleSync();
+}
+async function syncNow(manual){
+  if(!syncOn()||syncBusy)return;
+  syncBusy=true;clearTimeout(syncT);setSyncStatus('Syncing…');renderSync();
+  try{
+    await mergeDocs(await pullDocs());
+    await uploadBooks();
+    await pushDoc();
+    await fetchCovers();
+    store.set('lastsync',Date.now());setSyncStatus('');
+    if(!$('lib').hidden){renderLib();if(libTab==='stats')renderStats()}
+    if(manual)toast('Synced.',1500);
+  }catch(e){
+    const msg=e.status===401?'GitHub didn’t accept the token. Check it in Sync.':e.status===404?'Repository not found, or the token can’t see it.':e.message;
+    setSyncStatus('Last sync failed: '+msg);if(manual)toast('Sync failed: '+msg,6000);
+  }
+  syncBusy=false;renderSync();
+}
+function allStats(){
+  const days={},books={};
+  for(const S of [ST,...Object.values(remotes).map(r=>r.stats||{})]){
+    for(const [k,d] of Object.entries(S.days||{})){const x=days[k]||(days[k]={s:0,p:0});x.s+=d.s||0;x.p+=d.p||0}
+    for(const [id,b] of Object.entries(S.books||{})){const x=books[id]||(books[id]={s:0,p:0});x.s+=b.s||0;x.p+=b.p||0;x.t=x.t||b.t;x.a=x.a||b.a;x.last=Math.max(x.last||0,b.last||0);if(b.done)x.done=x.done?Math.min(x.done,b.done):b.done}
+  }
+  return {days,books};
+}
+const ago=t=>{if(!t)return 'never';const s=(Date.now()-t)/1000;return s<60?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':Math.round(s/86400)+' days ago'};
+function renderSync(){
+  if(!$('syncd'))return;
+  const on=syncOn();$('sy-on').hidden=!on;$('sy-off').hidden=on;
+  if(on){
+    $('sy-repo-l').textContent=syncCfg().repo;
+    $('sy-last').textContent=syncBusy?'Syncing now…':'Last synced '+ago(store.get('lastsync',0));
+    const devs=[{name:devName+' (this device)',ts:Date.now()},...Object.values(remotes)];
+    $('sy-devs').innerHTML=devs.map(d=>`<li><b>${esc(d.name)}</b> <small>${d.ts&&d.name.indexOf('this device')<0?'seen '+esc(ago(d.ts)):''}</small></li>`).join('');
+    $('sy-st').textContent=syncMsg;$('sy-now').disabled=syncBusy;
+  }
+}
+$('sy-connect').onclick=async()=>{
+  const cf={repo:$('sy-repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,''),token:$('sy-tok').value.trim()};
+  const out=$('sy-err');out.textContent='';
+  if(!/^[\w.-]+\/[\w.-]+$/.test(cf.repo)){out.textContent='Enter the repository as owner/name, for example benltjackson-cloud/reader-sync.';return}
+  if(!cf.token){out.textContent='Paste your GitHub token.';return}
+  out.textContent='Checking…';
+  try{
+    const r=await gh('',{},cf);
+    if(r.permissions&&!r.permissions.push){out.textContent='That token can read the repository but not write to it. Give it Contents: Read and write.';return}
+    store.set('sync',cf);$('sy-tok').value='';out.textContent='';
+    renderSync();syncNow(true);
+  }catch(e){out.textContent=e.status===401?'GitHub didn’t accept that token.':e.status===404?'Repository not found. Check the name, and that the token has access to it.':'Could not reach GitHub: '+e.message}
+};
+$('sy-now').onclick=()=>syncNow(true);
+$('sy-off-btn').onclick=()=>{store.set('sync',null);store.set('devsha',null);renderSync();toast('Sync is off on this device. Your books stay here.',3000)};
+$('syncmenu').onclick=()=>{openDlg('syncd');renderSync()};
+document.addEventListener('visibilitychange',()=>{
+  if(!syncOn())return;
+  if(document.visibilityState==='hidden'){clearTimeout(syncT);if(!syncBusy)pushDoc().catch(()=>{})}
+  else if(Date.now()-store.get('lastsync',0)>60000)syncNow(false);
+});
 
 /* ---------- events ---------- */
 $('file').onchange=e=>{openFiles(e.target.files);e.target.value=''};
 document.querySelectorAll('[data-dlg]').forEach(b=>b.onclick=()=>$(b.dataset.dlg).hidden?openDlg(b.dataset.dlg):closeDlg());
 document.querySelectorAll('.dlg .x').forEach(b=>b.onclick=closeDlg);
-$('tocl').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const e=renderToc.items[+b.dataset.k];closeDlg();load(e.i,e.f||0)};
+$('tocl').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const e=renderToc.items[+b.dataset.k];closeDlg();load(e.i,e.f||0);markPos()};
 $('nlist').onclick=ev=>{const b=ev.target.closest('button[data-id]');if(!b)return;const n=notes.find(x=>x.id===b.dataset.id);if(!n)return;closeDlg();load(n.c,{n:n.id})};
 $('ncopy').onclick=async()=>{
   const list=[...notes].sort((a,b)=>a.c-b.c||a.s-b.s);
@@ -1061,6 +1424,11 @@ $('ncopy').onclick=async()=>{
   try{await navigator.clipboard.writeText(txt);toast('Copied '+list.length+' notes.')}catch{toast('Copy was blocked here.')}
 };
 $('nxt').onclick=next;
+const zz=zoomable($('zvb'));let zvTap=0;
+function openZoom(src){$('zvi').src=src;$('zv').hidden=false;zz.reset();hideSel()}
+function closeZoom(){$('zv').hidden=true;zz.reset()}
+$('zvx').onclick=closeZoom;
+$('zvb').addEventListener('click',e=>{const t=Date.now();if(t-zvTap<300){zz.dbl(e);zvTap=0}else zvTap=t});
 function closeMore(){$('moremenu').hidden=true;if(!DLG.some(d=>!$(d).hidden))$('scrim').hidden=true;$('more').setAttribute('aria-expanded','false')}
 $('more').onclick=e=>{e.stopPropagation();const open=$('moremenu').hidden;closeDlg();$('moremenu').hidden=!open;$('more').setAttribute('aria-expanded',String(open));if(open)$('scrim').hidden=false};
 $('scrim').onclick=()=>{closeMore();closeDlg()};
@@ -1070,21 +1438,21 @@ const POS=['cpage','cpct','bpct','cleft'];
 $('pg').onclick=()=>{prefs.pos=POS[(POS.indexOf(prefs.pos)+1)%POS.length];store.set('prefs',prefs);if(book)show(true)};
 $('midb').onclick=()=>openDlg('toc');$('prv').onclick=prev;
 let sx=null,swiped=false;
-let sy=0,panning=false;
+let sy=0;
 const fwdOf=dx=>book&&book.comic&&cdir()==='rtl'?dx>0:dx<0;
-view.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY;swiped=false;panning=!!zoom;if(zoom){zoom.px=e.clientX;zoom.py=e.clientY}});
-view.addEventListener('pointermove',e=>{
-  if(!zoom||!panning||sx==null)return;
-  zoom.dx+=e.clientX-zoom.px;zoom.dy+=e.clientY-zoom.py;zoom.px=e.clientX;zoom.py=e.clientY;
-  const im=cview.querySelector('.cimg');if(im)im.style.transform=`translate(${zoom.dx}px,${zoom.dy}px) scale(${zoom.s})`;
-  if(Math.abs(e.clientX-sx)+Math.abs(e.clientY-sy)>8)swiped=true;
-});
-view.addEventListener('pointerup',e=>{if(sx==null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(zoom||(book&&book.comic&&prefs.cfit==='strip'))return;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)&&!String(getSelection()).length){swiped=true;fwdOf(dx)?next():prev()}});
+view.addEventListener('pointerdown',e=>{if(!e.isPrimary)return;sx=e.clientX;sy=e.clientY;swiped=false});
+view.addEventListener('pointerup',e=>{if(sx==null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(book&&book.comic&&(cz.on||cz.moved)){swiped=cz.moved;return}if(book&&book.comic&&prefs.cfit==='strip')return;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)&&!String(getSelection()).length){swiped=true;fwdOf(dx)?next():prev()}});
 let tapT=null,lastTap=0;
 view.addEventListener('click',e=>{
   if(swiped){swiped=false;return}
   const m=e.target.closest('mark');
   if(m&&!String(getSelection()).length){editNote(m.dataset.n);return}
+  const pic=book&&!book.comic&&e.target.closest('#flow img,#flow svg');
+  if(pic&&!String(getSelection()).length&&!anyOpen()){
+    let src=pic.tagName.toLowerCase()==='img'?pic.src:'';
+    if(!src){const im=pic.querySelector('image');src=im?(im.getAttribute('href')||im.getAttributeNS('http://www.w3.org/1999/xlink','href')||''):''}
+    if(src){openZoom(src);return}
+  }
   const a=e.target.closest('a');
   if(a){if(a.dataset.go){e.preventDefault();const[p,f]=a.dataset.go.split('#');const i=book.spine.indexOf(p);if(i>=0)load(i,f||0)}return}
   if(String(getSelection()).length)return;
@@ -1098,13 +1466,15 @@ view.addEventListener('click',e=>{
   };
   if(book&&book.comic&&prefs.cfit!=='strip'){
     const now=Date.now();
-    if(now-lastTap<300){clearTimeout(tapT);lastTap=0;toggleZoom(e.clientX,e.clientY);return}
-    lastTap=now;if(zoom)return;clearTimeout(tapT);tapT=setTimeout(tap,260);return;
+    if(now-lastTap<300){clearTimeout(tapT);lastTap=0;if(prefs.cfit==='page')cz.dbl(e);return}
+    lastTap=now;if(cz.on||cz.moved)return;clearTimeout(tapT);tapT=setTimeout(tap,260);return;
   }
   tap();
 });
 addEventListener('keydown',e=>{
   if(e.target.closest&&e.target.closest('input,textarea'))return;
+  if(e.key==='Escape'&&!$('zv').hidden){closeZoom();return}
+  if(!$('zv').hidden)return;
   if(e.key==='Escape'){if(anyOpen())closeDlg();else if(document.body.classList.contains('focus'))setFocus(false);return}
   if(anyOpen())return;
   const rtl=book&&book.comic&&cdir()==='rtl';
@@ -1128,9 +1498,9 @@ applyPrefs(false);
     if(list.length){list.sort((a,b)=>(b.opened||b.added)-(a.opened||a.added));if(await openFromLib(list[0].id))return}
   }catch{}
   await start(sampleBook);
-})();
+})().finally(()=>{if(syncOn())setTimeout(()=>syncNow(false),2500)});
 getDir().then(h=>{if(h)perm(h,false).then(ok=>{showDirLine(h,ok);if(ok)syncDir(false)})});
-if(!AB&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(!AB&&location.protocol==='https:'&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 function syncVol(){if(window.AndroidBridge)try{AndroidBridge.setVolumeKeys(!!prefs.vol||document.body.classList.contains('locked'))}catch{}}
 window.androidKey=d=>{if(!book||(!document.body.classList.contains('locked')&&anyOpen()))return;d==='next'?next():prev()};
 if(AB){$('lock').hidden=false;$('volrow').hidden=false}
@@ -1147,7 +1517,8 @@ const ov=$('lockov');
 ov.addEventListener('pointerdown',e=>{e.preventDefault();clearTimeout(hintT);const h=$('lockhint');h.classList.add('on');h.classList.remove('hold');void h.offsetWidth;h.classList.add('hold');holdT=setTimeout(()=>{h.classList.remove('hold','on');setLock(false);toast('Touch unlocked.',1500)},1500)});
 const endHold=()=>{clearTimeout(holdT);$('lockhint').classList.remove('hold');hintT=setTimeout(()=>$('lockhint').classList.remove('on'),1500)};
 ov.addEventListener('pointerup',endHold);ov.addEventListener('pointercancel',endHold);ov.addEventListener('contextmenu',e=>e.preventDefault());
-window.androidBack=()=>{if(document.body.classList.contains('locked'))return true;if(anyOpen()){closeDlg();return true}if(document.body.classList.contains('focus')){setFocus(false);return true}return false};
+window.androidBack=()=>{if(document.body.classList.contains('locked'))return true;if(!$('zv').hidden){closeZoom();return true}if(anyOpen()){closeDlg();return true}if(document.body.classList.contains('focus')){setFocus(false);return true}return false};
+window.openFilesFromHost=files=>openFiles(files);
 window.androidOpen=async(url,name)=>{try{const r=await fetch(url);openFiles([new File([await r.arrayBuffer()],name)])}catch{toast('That file could not be opened.')}};
 if(window.pendingOpen)androidOpen(...window.pendingOpen);
 }

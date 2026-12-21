@@ -1,0 +1,30 @@
+{
+  "name": "reader",
+  "productName": "Reader",
+  "version": "1.0.0",
+  "description": "A minimalist retro EPUB, comic and manga reader",
+  "main": "main.js",
+  "author": "Ben",
+  "license": "UNLICENSED",
+  "scripts": { "start": "electron .", "dist": "electron-builder --mac dmg --universal --publish never" },
+  "devDependencies": { "electron": "33.2.1", "electron-builder": "25.1.8" },
+  "build": {
+    "appId": "com.benjackson.reader",
+    "productName": "Reader",
+    "files": ["main.js", "app/**/*"],
+    "directories": { "buildResources": "build", "output": "dist" },
+    "mac": {
+      "category": "public.app-category.books",
+      "icon": "build/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "target": [{ "target": "dmg", "arch": ["universal"] }],
+      "fileAssociations": [
+        { "ext": ["epub"], "name": "EPUB book", "role": "Viewer" },
+        { "ext": ["cbz", "cbr", "cb7"], "name": "Comic book", "role": "Viewer" }
+      ]
+    },
+    "dmg": { "title": "Reader" }
+  }
+}

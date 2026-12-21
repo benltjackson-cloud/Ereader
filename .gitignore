@@ -1,3 +1,6 @@
 android/app/build/
 android/.gradle/
 android/app/src/main/assets/
+desktop/node_modules/
+desktop/dist/
+desktop/app/

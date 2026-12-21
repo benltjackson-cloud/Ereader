@@ -1,0 +1,40 @@
+name: Build Mac app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Copy the web app in
+        run: |
+          mkdir -p desktop/app
+          cp -r index.html manifest.json icon-*.png vendor desktop/app/
+      - name: Install
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Build DMG
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --mac dmg --universal --publish never
+      - name: Rename
+        run: cp desktop/dist/*.dmg Reader-mac.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Reader-mac
+          path: Reader-mac.dmg
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mac-v${{ github.run_number }}
+          name: Reader for Mac ${{ github.run_number }}
+          make_latest: false
+          files: Reader-mac.dmg
