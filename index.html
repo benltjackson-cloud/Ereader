@@ -299,7 +299,7 @@ a.btn{display:grid;place-items:center;color:inherit;text-decoration:none;padding
       <label>Access token<input id="sy-tok" type="password" autocomplete="off" placeholder="github_pat_…"></label>
       <div class="acts"><button class="btn" id="sy-connect">Connect</button></div>
       <p id="sy-err"></p>
-      <p style="font-size:13px;opacity:.75;margin:10px 0 0">The token is kept only on this device. Books over 95 MB stay on the device they were added on.</p>
+      <p style="font-size:13px;opacity:.75;margin:10px 0 0">The token is kept only on this device. Books over 50 MB stay on the device they were added on.</p>
     </div>
     <div id="sy-on" hidden>
       <p style="margin:0">Syncing with <b id="sy-repo-l"></b></p>
@@ -307,6 +307,7 @@ a.btn{display:grid;place-items:center;color:inherit;text-decoration:none;padding
       <ul id="sy-devs"></ul>
       <div class="acts"><button class="btn" id="sy-now">Sync now</button><button class="btn" id="sy-off-btn">Turn off</button></div>
       <p id="sy-st"></p>
+      <p id="sy-big" style="font-size:13px;margin:10px 0 0;opacity:.85"></p>
     </div>
   </div>
 </div>
@@ -1222,6 +1223,7 @@ const b64blob=b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(
 const safeName=x=>(x||'book').replace(/[^\w.\- ]+/g,'_').replace(/\s+/g,' ').trim().slice(0,120);
 const filePath=m=>'books/'+m.id.split(':').pop()+'-'+safeName(m.name||m.title);
 const putMeta=m=>tx('books','readwrite',s=>s.put(m,m.id));
+const MAXUP=50e6;
 let remotes=store.get('remotes',{}),syncBusy=false,syncT=null,syncMsg='';
 function markPos(){if(book&&book.id!=='sample')store.set('post:'+book.id,Date.now());scheduleSync()}
 function scheduleSync(){if(!syncOn())return;clearTimeout(syncT);syncT=setTimeout(()=>syncNow(false),20000)}
@@ -1317,9 +1319,14 @@ async function uploadBooks(){
       let buf=null;try{buf=await tx('files','readonly',s=>s.get(m.id))}catch{}
       if(!buf&&m.src==='dir'){try{buf=await fromDir(m.path,m.url)}catch{continue}}
       if(!buf)continue;
-      if(buf.byteLength>95e6){m.tooBig=true;await putMeta(m);continue}
+      if(buf.byteLength>MAXUP){m.tooBig=true;await putMeta(m);continue}
       setSyncStatus(`Uploading ${n} of ${todo.length}: ${m.title}`);
-      await gh(path,{method:'PUT',body:{message:'Add '+m.title,content:await b64blob(new Blob([buf]))}});
+      try{await gh(path,{method:'PUT',body:{message:'Add '+m.title,content:await b64blob(new Blob([buf]))}})}
+      catch(e){
+        if(e.status===401||e.status===403&&!/large/i.test(e.message))throw e;
+        if(e.status===413||e.status===422||/large/i.test(e.message)){m.tooBig=true;await putMeta(m)}
+        continue;
+      }
     }
     if(m.cover){const cp='covers/'+path.slice(6)+'.jpg';try{const ex=await gh(cp);if(!ex)await gh(cp,{method:'PUT',body:{message:'Cover for '+m.title,content:await b64blob(m.cover)}});m.coverFile=cp}catch{}}
     m.file=path;m.synced=true;await putMeta(m);did++;
@@ -1387,6 +1394,7 @@ function renderSync(){
     const devs=[{name:devName+' (this device)',ts:Date.now()},...Object.values(remotes)];
     $('sy-devs').innerHTML=devs.map(d=>`<li><b>${esc(d.name)}</b> <small>${d.ts&&d.name.indexOf('this device')<0?'seen '+esc(ago(d.ts)):''}</small></li>`).join('');
     $('sy-st').textContent=syncMsg;$('sy-now').disabled=syncBusy;
+    tx('books','readonly',s=>s.getAll()).then(l=>{const big=l.filter(m=>m.tooBig);$('sy-big').innerHTML=big.length?'<b>Too big to sync</b> (they stay on this device): '+big.map(m=>esc(m.title)).join(', '):''}).catch(()=>{});
   }
 }
 $('sy-connect').onclick=async()=>{
