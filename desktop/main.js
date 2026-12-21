@@ -17,7 +17,7 @@ function createWindow() {
     title: 'Reader', backgroundColor: '#0c0c0c', show: false,
     webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false }
   });
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => { win.maximize(); win.show(); });
   win.loadURL('app://reader/index.html');
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
